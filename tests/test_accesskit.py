@@ -80,3 +80,56 @@ def test_csv_roundtrip_and_validation(community, tmp_path):
     pd.DataFrame({"resident_id": [1]}).to_csv(bad, index=False)
     with pytest.raises(ValueError, match="missing required columns"):
         load_community_csv(str(bad), str(a))
+
+
+def test_report_charts_written(community, tmp_path):
+    pytest.importorskip("matplotlib")
+    from accesskit.models import calibration_table
+    from accesskit.viz import make_report_charts
+
+    shortage = shortage_score(community["areas"], community["residents"])
+    gaps = {by: care_gap_rates(community["residents"], by)
+            for by in ("insurance", "sex")}
+    X, y = build_feature_matrix(community)
+    result = train_baseline(X, y, model_type="logistic")
+    calibration = calibration_table(result["y_test"], result["y_prob"])
+    charts = make_report_charts(community["residents"], shortage, gaps,
+                                calibration, tmp_path)
+    assert set(charts) == {"travel_distribution", "shortage_by_area",
+                           "care_gaps", "calibration"}
+    for path in charts.values():
+        assert path.exists() and path.stat().st_size > 1000
+
+
+def test_sample_counties_bundled():
+    from accesskit import load_sample_counties
+
+    df = load_sample_counties()
+    assert len(df) == 58  # California counties
+    assert {"county_fips", "county", "access2_pct", "lacktrpt_pct",
+            "latitude", "longitude"} <= set(df.columns)
+    assert df["county_fips"].str.len().eq(5).all()
+
+
+def test_public_data_validation_and_acs_key(monkeypatch):
+    from accesskit import fetch_acs, fetch_hrsa_hpsa, fetch_places
+
+    with pytest.raises(ValueError, match="unknown state"):
+        fetch_places("XX")
+    with pytest.raises(ValueError, match="unknown state"):
+        fetch_hrsa_hpsa("XX")
+    monkeypatch.delenv("CENSUS_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="free API key"):
+        fetch_acs("CA")
+
+
+def test_app_importable_when_streamlit_present():
+    pytest.importorskip("streamlit")
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "accesskit_app", Path(__file__).parent.parent / "app.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)  # must not run the UI on import
+    assert hasattr(module, "main")

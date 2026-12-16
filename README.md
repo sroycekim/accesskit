@@ -1,60 +1,102 @@
 # accesskit
 
-**Open-source healthcare-access analytics — provider shortages, travel
-burden, and preventive-care gaps, from raw CSVs to a calibrated,
-fairness-checked report in one command.**
+<!-- Badges: replace REPLACE-ME with the GitHub owner after publishing.
+[![PyPI](https://img.shields.io/pypi/v/accesskit.svg)](https://pypi.org/project/accesskit/)
+[![Python](https://img.shields.io/pypi/pyversions/accesskit.svg)](https://pypi.org/project/accesskit/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![CI](https://github.com/REPLACE-ME/accesskit/actions/workflows/ci.yml/badge.svg)](https://github.com/REPLACE-ME/accesskit/actions)
+-->
+
+**Open-source healthcare-access analytics — find provider shortages,
+travel burden, and preventive-care gaps in any U.S. state, from public
+data to a charted report in one command. No API key, no data
+preparation.**
 
 Millions of people — especially in rural and underserved communities —
 live far from primary care, face long travel times, and miss preventive
 care that would catch disease early. The analytics to find those gaps
-(provider-to-population ratios, travel-time burden, shortage-area
-scoring, care-gap rates by subgroup) are standard in public health but
-usually locked inside proprietary pipelines or one-off spreadsheets.
-accesskit makes them open, reproducible, and usable by anyone:
-researchers, students, community organizations, and public-health
-analysts.
+are standard in public health but usually locked inside proprietary
+pipelines or one-off spreadsheets. accesskit makes them open,
+reproducible, and usable by anyone.
 
-Everything runs **locally**. The bundled data generator is fully
-synthetic (no real people), and you can point the same pipeline at
-your own CSVs.
+![California counties with highest access burden](assets/county_access_burden.png)
+
+*Real output: `accesskit county --state CA` (CDC PLACES + HRSA
+shortage-area designations).*
+
+## Who is this for?
+
+- **Public health departments** prioritizing outreach, mobile clinics,
+  or shortage-area applications across counties
+- **Researchers** studying access, equity, and preventive-care gaps
+  who want a reproducible baseline pipeline
+- **Students and instructors** learning health-services analytics on
+  synthetic data with known ground truth, then real public data
+- **Nonprofits and community organizations** building the evidence
+  case for where need is greatest
+- **Data scientists** who need calibrated, fairness-checked
+  missed-care risk models instead of a bare AUC
 
 ## Quickstart (under 5 minutes)
 
+### Real county data — zero preparation
+
 ```bash
-pip install accesskit          # or: pip install -e .  from a clone
-accesskit demo                 # full report on synthetic data, zero setup
+pip install accesskit
+accesskit county --state CA     # any state: TX, NY, WA, ...
 ```
 
-That writes `accesskit-report/` containing `report.md` (access summary,
-highest-shortage areas, care gaps by subgroup, model metrics,
-calibration, subgroup fairness), plus `summary.json` and CSV tables.
+Downloads CDC PLACES county health measures and HRSA primary-care
+shortage-area designations, joins them, and writes a report with
+charts, a ranked county table, and CSVs. No API key. Raw tables too:
 
-### Use your own data
+```bash
+accesskit fetch places --state CA   # CDC PLACES county measures
+accesskit fetch hrsa --state CA     # HRSA shortage areas by county
+accesskit fetch acs --state CA      # Census ACS (free API key required)
+```
 
-`residents.csv` — one row per resident
-`resident_id`*, `area_id`*, `travel_minutes`*, `preventive_care_uptake`*
-(0/1), plus optional `age`, `sex`, `insurance`
-(private/public/uninsured), `chronic_condition_count`,
-`transport_access`, `language_concordant`
+### Synthetic demo — learn safely
 
-`areas.csv` — one row per small area
-`area_id`*, `population`*, plus optional `rurality_score` (0–1),
-`deprivation_score` (0–1), `n_providers`
+```bash
+accesskit demo                  # full report on synthetic data
+```
 
-`providers.csv` (optional) — `provider_id`*, `area_id`*,
-`accepting_new_patients`, `evening_hours`
+![Care gaps by subgroup](assets/care_gaps.png)
+
+### Your own data
 
 ```bash
 accesskit analyze --residents-csv residents.csv --areas-csv areas.csv
 ```
 
+Only a few columns are required — see
+[docs/data-schema.md](docs/data-schema.md).
+
+### Web app (no coding)
+
+```bash
+pip install "accesskit[app]"
+streamlit run app.py
+```
+
+Synthetic data, CSV upload, or real county data for any state —
+interactive metrics, shortage tables/maps, care-gap charts, and model
+results. Everything runs locally; nothing is uploaded.
+
 ### Python API
 
 ```python
-from accesskit import (
-    CommunityConfig, generate_community, shortage_score,
-    care_gap_rates, build_feature_matrix, train_baseline,
-)
+from accesskit import county_access_table, fetch_places
+
+ca = county_access_table("CA")        # real PLACES + HRSA, ranked
+print(ca[["county", "access_burden_score", "access2_pct"]].head())
+```
+
+```python
+from accesskit import (CommunityConfig, generate_community,
+                       shortage_score, care_gap_rates,
+                       build_feature_matrix, train_baseline)
 
 community = generate_community(CommunityConfig(n_residents=8000, seed=42))
 print(shortage_score(community["areas"], community["residents"]).head())
@@ -65,35 +107,68 @@ result = train_baseline(X, y, model_type="gradient_boosting")
 print(result["metrics"])                      # ROC-AUC, Brier, precision@decile...
 ```
 
+## Use cases
+
+| Question | accesskit answer |
+|---|---|
+| Which counties in our state face the worst access burden? | `accesskit county --state XX` ranked table + charts |
+| Where are the federally designated shortage areas? | HRSA HPSA counts/scores joined to every county |
+| How large are preventive-care gaps by insurance or sex? | Care-gap rates with group sizes and travel medians |
+| Who is most likely to miss preventive care, for outreach? | Calibrated risk model, precision@top-decile, subgroup checks |
+| I have resident-level data but no pipeline | `accesskit analyze` on two CSVs |
+| I need teaching data with realistic access gradients | Seeded synthetic community generator |
+
+Compared with ad-hoc spreadsheets, accesskit is reproducible
+(seeded, versioned, tested), transparent (every score formula is
+documented in [docs/methods.md](docs/methods.md)), and
+fairness-aware by default (calibration and subgroup performance in
+every report). Compared with proprietary platforms, it is free, MIT
+licensed, and runs entirely on your machine.
+
 ## What's inside
 
 | Module | What it does |
 |---|---|
+| `accesskit.public_data` | CDC PLACES, HRSA HPSA, and Census ACS loaders; county access table; bundled offline CA sample |
 | `accesskit.synthetic` | Seeded synthetic community generator: areas, providers, residents with access barriers and preventive-care uptake |
 | `accesskit.metrics` | Provider ratios, travel-time burden, transparent shortage-area scoring, care-gap rates, feature matrix |
 | `accesskit.models` | Logistic-regression and gradient-boosting baselines, ROC-AUC / average precision / Brier / precision@top-decile, calibration tables |
 | `accesskit.fairness` | Subgroup prevalence, discrimination, and calibration-gap evaluation |
+| `accesskit.viz` | Report charts: travel burden, shortage by area, care gaps, calibration, county rankings |
 | `accesskit.io` | Validated loading of your own residents/areas/providers CSVs |
-| `accesskit.cli` | `accesskit demo` / `accesskit analyze` one-command reports |
+| `accesskit.cli` | `demo` / `analyze` / `fetch` / `county` one-command reports |
+| `app.py` | Streamlit web app for non-coders |
+
+## Documentation
+
+- [Usage guide](docs/usage.md) — every command and entry point
+- [Data schema](docs/data-schema.md) — CSV columns and public tables
+- [Methods note](docs/methods.md) — score formulas, limitations,
+  responsible use
+- [FAQ](docs/faq.md) — API keys, privacy, caching, citation
 
 ## Design principles
 
 - **Public benefit first.** Access analytics should not require a
-  proprietary platform. Shortage scoring weights are explicit and
-  adaptable, never a black box.
-- **No real data bundled.** The generator is documented simulation;
-  bring your own data under your own governance.
+  proprietary platform. Score weights are explicit and adaptable,
+  never a black box.
+- **Real data, zero prep.** Public datasets load in one command;
+  synthetic data and a bundled public sample cover offline use.
 - **Calibration and fairness are not optional.** Every report includes
   calibration by risk decile and subgroup performance, because outreach
   decisions affect real communities.
-- **Minimal dependencies.** numpy, pandas, scikit-learn. Nothing phones home.
+- **Local and private.** Downloads are public data, cached locally.
+  Your data never leave your machine. Nothing phones home.
 
 ## Caveats
 
 accesskit is a research and education toolkit, not a medical device.
-Synthetic-data performance does not transfer automatically to any real
-population; validate locally, review subgroup results, and involve
+CDC PLACES values are modeled estimates with uncertainty; HRSA
+designations reflect federal criteria and application history;
+synthetic-data performance does not transfer automatically to any real
+population. Validate locally, review subgroup results, and involve
 community, clinical, and privacy governance before operational use.
+See [docs/methods.md](docs/methods.md).
 
 ## Contributing
 
@@ -101,8 +176,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Issues and pull requests welcome.
 
 ## Citation
 
-See [CITATION.cff](CITATION.cff).
+If you use accesskit in your work, please cite it — see
+[CITATION.cff](CITATION.cff):
+
+> Kim, D. H. (2026). *accesskit: Open-source healthcare-access
+> analytics toolkit* (Version 0.2.0) [Software]. MIT License.
+> ORCID: 0009-0009-2727-6545.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Public data remain under their
+providers' terms (CDC PLACES, HRSA, U.S. Census Bureau).
