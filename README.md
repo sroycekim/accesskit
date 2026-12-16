@@ -4,7 +4,6 @@
 [![PyPI](https://img.shields.io/pypi/v/accesskit.svg)](https://pypi.org/project/accesskit/)
 [![Python](https://img.shields.io/pypi/pyversions/accesskit.svg)](https://pypi.org/project/accesskit/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![CI](https://github.com/sroycekim/accesskit/actions/workflows/ci.yml/badge.svg)](https://github.com/sroycekim/accesskit/actions)
 -->
 
 **Open-source healthcare-access analytics — find provider shortages,
