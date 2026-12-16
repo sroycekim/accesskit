@@ -13,16 +13,18 @@ from .metrics import (build_feature_matrix, care_gap_rates, provider_ratios,
                       shortage_score, travel_burden)
 from .models import calibration_table, evaluate, train_baseline
 from .public_data import (county_access_table, fetch_acs, fetch_hrsa_hpsa,
-                          fetch_places, load_sample_counties)
+                          fetch_places, load_sample_counties,
+                          national_access_table, state_summary)
 from .synthetic import CommunityConfig, generate_community
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "CommunityConfig", "build_feature_matrix", "calibration_table",
     "care_gap_rates", "county_access_table", "evaluate", "fetch_acs",
     "fetch_hrsa_hpsa", "fetch_places", "generate_community",
-    "load_community_csv", "load_sample_counties", "provider_ratios",
+    "load_community_csv", "load_sample_counties", "national_access_table",
+    "provider_ratios", "state_summary",
     "shortage_score", "subgroup_metrics", "train_baseline",
     "travel_burden",
 ]

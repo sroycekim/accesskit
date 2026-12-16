@@ -6,22 +6,32 @@ setup to full control.
 ## 1. Real county data — no data preparation, no API key
 
 ```bash
-pip install accesskit
-accesskit county --state CA
+pip install accesskit-health
+accesskit national              # all counties in CDC PLACES, ranked + mapped
+accesskit county --state CA     # single state
+accesskit county --state all    # same as national
 ```
 
 Downloads CDC PLACES county health measures and HRSA primary-care
-shortage-area designations for the state, joins them, and writes
-`accesskit-county-report/` with `report.md`, charts, `summary.json`,
-and the full county table as CSV. Any state abbreviation works
-(`--state TX`, `--state NY`, ...). The first run downloads the HRSA
-file (~50 MB) once and caches it in `~/.cache/accesskit`.
+shortage-area designations, joins them, and writes a report directory
+with `report.md`, maps/charts, `summary.json`, and CSV tables.
+`accesskit national` ranks all 2,956 counties in CDC PLACES 2025
+(48 states + DC; Kentucky and Pennsylvania are absent from the
+source release) with national percentiles, a state rollup
+(`state_summary.csv`), a dark-mode hero map, a state tile
+cartogram, measure small multiples, and — with the `[maps]` extra
+(`pip install "accesskit-health[maps]"`) — an interactive plotly
+county choropleth (`national_choropleth.html`). Any state
+abbreviation works for the state report (`--state TX`, ...).
+Downloads cache in `~/.cache/accesskit` (HRSA file ~50 MB once,
+national PLACES table after first run); `--refresh` re-downloads.
+A cached national run takes a few seconds.
 
 Fetch the raw public tables separately if you want them:
 
 ```bash
-accesskit fetch places --state CA     # CDC PLACES -> places_ca.csv
-accesskit fetch hrsa --state CA       # HRSA HPSA by county -> hrsa_ca.csv
+accesskit fetch places --state all    # CDC PLACES, all counties
+accesskit fetch hrsa --state all      # HRSA HPSA, all counties
 accesskit fetch acs --state CA        # Census ACS (needs free API key)
 ```
 
@@ -64,10 +74,11 @@ model results interactively. Uploaded files never leave your machine.
 ## Python API
 
 ```python
-from accesskit import county_access_table, fetch_places
+from accesskit import county_access_table, national_access_table, state_summary
 
-ca = county_access_table("CA")        # real PLACES + HRSA, ranked
-print(ca[["county", "access_burden_score", "access2_pct"]].head())
+us = national_access_table()          # national ranks, all PLACES counties
+print(state_summary(us).head())
+ca = county_access_table("CA")        # within-state ranks
 
 places = fetch_places("TX")           # raw CDC PLACES county table
 ```

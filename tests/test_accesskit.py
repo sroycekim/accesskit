@@ -133,3 +133,97 @@ def test_app_importable_when_streamlit_present():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)  # must not run the UI on import
     assert hasattr(module, "main")
+
+
+def _fake_national(monkeypatch):
+    """Small multi-state county table without network."""
+    import numpy as np
+
+    import accesskit.public_data as pdmod
+
+    rng = np.random.default_rng(3)
+    rows = []
+    for state, fips in [("CA", "06"), ("TX", "48"), ("MS", "28")]:
+        for i in range(12):
+            rows.append({
+                "county_fips": f"{fips}{i:03d}", "county": f"{state}County{i}",
+                "state": state, "population": int(rng.integers(5_000, 900_000)),
+                "population_18plus": 10_000,
+                "latitude": 32 + rng.random() * 8,
+                "longitude": -120 + rng.random() * 25,
+                "access2_pct": rng.uniform(4, 28),
+                "lacktrpt_pct": rng.uniform(2, 18),
+                "foodinsecu_pct": rng.uniform(5, 25),
+                "ghlth_pct": rng.uniform(10, 32),
+                "checkup_pct": rng.uniform(55, 85),
+            })
+    places = pd.DataFrame(rows)
+    hpsa = places[["county_fips", "county"]].copy()
+    hpsa["n_hpsa_designations"] = rng.integers(0, 6, len(hpsa))
+    hpsa["max_hpsa_score"] = rng.uniform(0, 25, len(hpsa))
+    hpsa["mean_hpsa_score"] = hpsa["max_hpsa_score"] / 2
+    hpsa["hpsa_designation_population"] = 1000
+    monkeypatch.setattr(pdmod, "fetch_places",
+                        lambda *a, **k: places.copy())
+    monkeypatch.setattr(pdmod, "fetch_hrsa_hpsa",
+                        lambda *a, **k: hpsa.copy())
+    return places
+
+
+def test_national_table_and_state_summary(monkeypatch):
+    from accesskit import national_access_table, state_summary
+
+    _fake_national(monkeypatch)
+    df = national_access_table()
+    assert len(df) == 36
+    assert df["access_burden_score"].between(0, 100).all()
+    assert df["access_burden_score"].is_monotonic_decreasing
+    assert df["national_rank"].tolist() == list(range(1, 37))
+    assert df.groupby("state")["state_rank"].max().eq(12).all()
+    states = state_summary(df)
+    assert set(states["state"]) == {"CA", "TX", "MS"}
+    assert states["burden_pop_weighted"].is_monotonic_decreasing
+    assert (states["n_counties"] == 12).all()
+
+
+def test_national_maps_written(monkeypatch, tmp_path):
+    pytest.importorskip("matplotlib")
+    from accesskit import national_access_table, state_summary
+    from accesskit.maps import (plot_measure_small_multiples,
+                                plot_national_map,
+                                plot_state_tile_cartogram)
+
+    _fake_national(monkeypatch)
+    df = national_access_table()
+    for fn, name in [(lambda: plot_national_map(df, tmp_path / "m.png"), "m"),
+                     (lambda: plot_state_tile_cartogram(
+                         state_summary(df), tmp_path / "t.png"), "t"),
+                     (lambda: plot_measure_small_multiples(
+                         df, tmp_path / "s.png"), "s")]:
+        path = fn()
+        assert path.exists() and path.stat().st_size > 10_000, name
+
+
+def test_plotly_choropleth_html(monkeypatch, tmp_path):
+    pytest.importorskip("plotly")
+    from accesskit import national_access_table
+    from accesskit.maps import write_plotly_choropleth
+
+    _fake_national(monkeypatch)
+    out = write_plotly_choropleth(national_access_table(),
+                                  tmp_path / "map.html")
+    text = out.read_text()
+    assert "choropleth" in text and "geojson-counties-fips" in text
+
+
+def test_cli_national_report(monkeypatch, tmp_path):
+    from accesskit.cli import main
+
+    _fake_national(monkeypatch)
+    assert main(["national", "--out", str(tmp_path / "nat")]) == 0
+    for name in ["report.md", "summary.json",
+                 "county_access_national.csv", "state_summary.csv",
+                 "national_access_map.png", "state_tile_cartogram.png"]:
+        assert (tmp_path / "nat" / name).exists(), name
+    assert main(["county", "--state", "all",
+                 "--out", str(tmp_path / "nat2")]) == 0

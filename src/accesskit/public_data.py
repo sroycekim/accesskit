@@ -79,33 +79,49 @@ def _get_json(url: str, timeout: int = 60):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def fetch_places(state: str, measures: list[str] | None = None,
-                 year: str | None = None) -> pd.DataFrame:
-    """CDC PLACES county measures for one state, one row per county.
+def fetch_places(state: str = "all", measures: list[str] | None = None,
+                 year: str | None = None,
+                 cache_dir: str | Path | None = None,
+                 refresh: bool = False) -> pd.DataFrame:
+    """CDC PLACES county measures, one row per county.
 
-    No API key needed. Returns columns: county_fips, county, state,
-    population, population_18plus, latitude, longitude, and one
-    ``<measureid>_pct`` column per measure (crude prevalence %).
+    ``state`` is a state abbreviation or ``"all"`` for every U.S.
+    county in CDC PLACES (2,957 counties in the
+    2025 release; modeled measures are not available for every
+    county-equivalent). No API key needed. The national table is cached
+    as CSV under ``~/.cache/accesskit`` after the first download;
+    pass ``refresh=True`` to re-download. Returns columns:
+    county_fips, county, state, population, population_18plus,
+    latitude, longitude, and one ``<measureid>_pct`` column per
+    measure (crude prevalence %).
     """
     state = state.upper()
-    if state not in STATE_FIPS:
+    if state != "ALL" and state not in STATE_FIPS:
         raise ValueError(f"unknown state abbreviation: {state!r}")
     measures = measures or DEFAULT_PLACES_MEASURES
+    cache = Path(cache_dir) if cache_dir else default_cache_dir()
+    cached = cache / "places_national.csv"
+    if state == "ALL" and measures == DEFAULT_PLACES_MEASURES \
+            and not year and cached.exists() and not refresh:
+        return pd.read_csv(cached, dtype={"county_fips": str})
     params = {
         "$limit": "50000",
-        "stateabbr": state,
         "datavaluetypeid": "CrdPrv",
         "$where": "measureid in(%s)" % ",".join(f"'{m}'" for m in measures),
         "$select": ("locationid,locationname,stateabbr,totalpopulation,"
                     "totalpop18plus,measureid,data_value,geolocation,year"),
     }
+    if state != "ALL":
+        params["stateabbr"] = state
     if year:
         params["year"] = str(year)
     url = PLACES_URL + "?" + urllib.parse.urlencode(params)
-    rows = _get_json(url)
+    rows = _get_json(url, timeout=180)
     if not rows:
         raise RuntimeError(f"CDC PLACES returned no rows for state {state}")
     df = pd.DataFrame(rows)
+    # PLACES includes a national-total row (stateabbr="US"); drop it.
+    df = df[df["stateabbr"] != "US"]
     df["data_value"] = pd.to_numeric(df["data_value"], errors="coerce")
     wide = df.pivot_table(index="locationid", columns="measureid",
                           values="data_value", aggfunc="first")
@@ -124,13 +140,19 @@ def fetch_places(state: str, measures: list[str] | None = None,
     out["longitude"] = coords.apply(lambda c: c[0])
     out["latitude"] = coords.apply(lambda c: c[1])
     out = out.join(wide).reset_index(drop=True)
-    return out.sort_values("county").reset_index(drop=True)
+    out = out.sort_values(["state", "county"]).reset_index(drop=True)
+    if state == "ALL" and measures == DEFAULT_PLACES_MEASURES and not year:
+        cache.mkdir(parents=True, exist_ok=True)
+        out.to_csv(cached, index=False)
+    return out
 
 
-def fetch_hrsa_hpsa(state: str, cache_dir: str | Path | None = None,
+def fetch_hrsa_hpsa(state: str = "all",
+                    cache_dir: str | Path | None = None,
                     refresh: bool = False) -> pd.DataFrame:
     """HRSA primary-care HPSA designations aggregated by county.
 
+    ``state`` is a state abbreviation or ``"all"`` for the whole U.S.
     Downloads the public HRSA CSV once (~50 MB) and caches it; later
     calls reuse the cache. Returns one row per county with HPSA
     designations: county_fips, county, n_hpsa_designations,
@@ -138,7 +160,7 @@ def fetch_hrsa_hpsa(state: str, cache_dir: str | Path | None = None,
     Counties with no designation are absent (join and fill 0).
     """
     state = state.upper()
-    if state not in STATE_FIPS:
+    if state != "ALL" and state not in STATE_FIPS:
         raise ValueError(f"unknown state abbreviation: {state!r}")
     cache = Path(cache_dir) if cache_dir else default_cache_dir()
     cache.mkdir(parents=True, exist_ok=True)
@@ -157,8 +179,9 @@ def fetch_hrsa_hpsa(state: str, cache_dir: str | Path | None = None,
                "State and County Federal Information Processing "
                "Standard Code"]
     df = pd.read_csv(cached, usecols=usecols, dtype=str, low_memory=False)
-    df = df[(df["Primary State Abbreviation"] == state)
-            & (df["HPSA Status"] == "Designated")].copy()
+    df = df[df["HPSA Status"] == "Designated"].copy()
+    if state != "ALL":
+        df = df[df["Primary State Abbreviation"] == state]
     if df.empty:
         return pd.DataFrame(columns=["county_fips", "county",
                                      "n_hpsa_designations", "max_hpsa_score",
@@ -246,26 +269,33 @@ def load_sample_counties() -> pd.DataFrame:
         return pd.read_csv(path, dtype={"county_fips": str})
 
 
-def county_access_table(state: str,
+def county_access_table(state: str = "all",
                         cache_dir: str | Path | None = None,
-                        include_hrsa: bool = True) -> pd.DataFrame:
+                        include_hrsa: bool = True,
+                        refresh: bool = False) -> pd.DataFrame:
     """Real county access table: CDC PLACES joined with HRSA HPSA.
 
-    Adds a transparent ``access_burden_score`` (0-100, higher =
-    worse): equal-weighted percentile ranks of uninsured share,
-    transportation barriers, food insecurity, fair/poor health, and
-    (when HRSA is included) HPSA designations per 100k population.
-    Percentile-based, so it ranks counties within the state; it is
-    not an official designation. See docs/methods.md.
+    ``state`` is a state abbreviation, or ``"all"`` for every U.S.
+    county in CDC PLACES (2,957 counties in the
+    2025 release; modeled measures are not available for every
+    county-equivalent). Adds a transparent ``access_burden_score``
+    (0-100, higher = worse): equal-weighted percentile ranks of
+    uninsured share, transportation barriers, food insecurity,
+    fair/poor health, and (when HRSA is included) HPSA designations
+    per 100k population. Percentiles are computed within the
+    requested geography — within-state for a state, nationally for
+    ``"all"``. It is a ranking aid, not an official designation.
+    See docs/methods.md. Adds ``national_rank`` (1 = highest burden)
+    for the national table and ``state_rank`` within each state.
     """
-    places = fetch_places(state)
+    places = fetch_places(state, cache_dir=cache_dir, refresh=refresh)
     df = places.copy()
     components = []
     for col in ("access2_pct", "lacktrpt_pct", "foodinsecu_pct", "ghlth_pct"):
         if col in df:
             components.append(df[col].rank(pct=True))
     if include_hrsa:
-        hpsa = fetch_hrsa_hpsa(state, cache_dir=cache_dir)
+        hpsa = fetch_hrsa_hpsa(state, cache_dir=cache_dir, refresh=refresh)
         df = df.merge(hpsa.drop(columns=["county"], errors="ignore"),
                       on="county_fips", how="left")
         for col in ("n_hpsa_designations", "max_hpsa_score",
@@ -276,5 +306,64 @@ def county_access_table(state: str,
         components.append(df["hpsa_per_100k"].rank(pct=True))
     df["access_burden_score"] = (
         pd.concat(components, axis=1).mean(axis=1) * 100).round(1)
-    return df.sort_values("access_burden_score",
-                          ascending=False).reset_index(drop=True)
+    df = df.sort_values("access_burden_score",
+                        ascending=False).reset_index(drop=True)
+    df["national_rank"] = range(1, len(df) + 1)
+    df["state_rank"] = (df.groupby("state")["access_burden_score"]
+                        .rank(ascending=False, method="first").astype(int))
+    return df
+
+
+def national_access_table(cache_dir: str | Path | None = None,
+                          include_hrsa: bool = True,
+                          refresh: bool = False) -> pd.DataFrame:
+    """Every U.S. county ranked by access burden (CDC PLACES + HRSA).
+
+    Thin wrapper over ``county_access_table("all")``; percentiles and
+    ranks are national. Downloads are cached under
+    ``~/.cache/accesskit`` after the first run.
+    """
+    return county_access_table("all", cache_dir=cache_dir,
+                               include_hrsa=include_hrsa, refresh=refresh)
+
+
+def state_summary(counties: pd.DataFrame) -> pd.DataFrame:
+    """Per-state rollup of a county access table.
+
+    Population-weighted mean burden score and measure rates, county
+    counts, and the share of counties in the national top decile of
+    burden. Sorted worst-first.
+    """
+    df = counties.copy()
+    df["_pop"] = df["population"].fillna(0)
+    top_decile = df["access_burden_score"].quantile(0.9)
+
+    def _wmean(g: pd.DataFrame, col: str) -> float:
+        w = g["_pop"]
+        return float((g[col] * w).sum() / w.sum()) if w.sum() else np.nan
+
+    rows = []
+    for state, g in df.groupby("state"):
+        rows.append({
+            "state": state,
+            "n_counties": len(g),
+            "population": int(g["_pop"].sum()),
+            "burden_pop_weighted": round(_wmean(g, "access_burden_score"), 1),
+            "burden_median_county": round(
+                float(g["access_burden_score"].median()), 1),
+            "uninsured_pct_pop_weighted": round(_wmean(g, "access2_pct"), 1),
+            "transport_barrier_pct_pop_weighted": round(
+                _wmean(g, "lacktrpt_pct"), 1),
+            "checkup_pct_pop_weighted": round(_wmean(g, "checkup_pct"), 1),
+            "counties_in_national_top_decile": int(
+                (g["access_burden_score"] >= top_decile).sum()),
+            "share_counties_top_decile": round(
+                float((g["access_burden_score"] >= top_decile).mean()), 3),
+            "hpsa_designations": int(g.get("n_hpsa_designations",
+                                           pd.Series(0, index=g.index)).sum()),
+            "highest_burden_county": g.loc[
+                g["access_burden_score"].idxmax(), "county"],
+        })
+    return (pd.DataFrame(rows)
+            .sort_values("burden_pop_weighted", ascending=False)
+            .reset_index(drop=True))

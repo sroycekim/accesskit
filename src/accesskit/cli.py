@@ -178,6 +178,121 @@ def _run_county_report(state: str, out_dir: Path) -> dict:
     return summary
 
 
+def _run_national_report(out_dir: Path, refresh: bool = False) -> dict:
+    """Full U.S. county report: ~3,100 counties, states, maps."""
+    import time
+
+    from .public_data import national_access_table, state_summary
+
+    t0 = time.time()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df = national_access_table(refresh=refresh)
+    states = state_summary(df)
+    df.to_csv(out_dir / "county_access_national.csv", index=False)
+    states.to_csv(out_dir / "state_summary.csv", index=False)
+    top = df.head(20)
+    bottom = df.tail(10).iloc[::-1]
+    score = df["access_burden_score"]
+    summary = {
+        "scope": "national (all U.S. counties)",
+        "n_counties": int(len(df)),
+        "n_states": int(df["state"].nunique()),
+        "total_population": int(df["population"].fillna(0).sum()),
+        "sources": ["CDC PLACES county data (data.cdc.gov)",
+                    "HRSA primary-care HPSA designations (data.hrsa.gov)"],
+        "burden_score_distribution": {
+            q: round(float(score.quantile(p)), 1)
+            for q, p in [("p10", .1), ("p25", .25), ("median", .5),
+                         ("p75", .75), ("p90", .9), ("p99", .99)]},
+        "median_uninsured_pct": round(float(df["access2_pct"].median()), 1),
+        "median_transport_barrier_pct": round(
+            float(df["lacktrpt_pct"].median()), 1),
+        "highest_burden_counties": [
+            f"{r.county} County, {r.state}" for r in top.head(5).itertuples()],
+        "lowest_burden_counties": [
+            f"{r.county} County, {r.state}"
+            for r in bottom.head(5).itertuples()],
+        "highest_burden_states_pop_weighted":
+            states.head(5)["state"].tolist(),
+        "lowest_burden_states_pop_weighted":
+            states.tail(5)["state"].tolist()[::-1],
+    }
+    cols = ["national_rank", "county", "state", "population",
+            "access_burden_score", "access2_pct", "lacktrpt_pct",
+            "foodinsecu_pct", "checkup_pct", "n_hpsa_designations",
+            "max_hpsa_score"]
+    lines = [
+        "# accesskit national access report — all U.S. counties", "",
+        "Real public data: CDC PLACES (modeled county health measures) "
+        "joined with HRSA primary-care Health Professional Shortage "
+        "Area designations. No API key, no data preparation.", "",
+        f"Counties: {summary['n_counties']:,} · States/territories: "
+        f"{summary['n_states']} · Population covered: "
+        f"{summary['total_population']:,} · Median uninsured "
+        f"(adults 18-64): {summary['median_uninsured_pct']}% · Median "
+        f"transportation barriers: "
+        f"{summary['median_transport_barrier_pct']}%", "",
+        "`access_burden_score` is a transparent national percentile "
+        "composite (uninsured, transportation barriers, food "
+        "insecurity, fair/poor health, HPSA designations per 100k). "
+        "It ranks counties for further investigation; it is not an "
+        "official designation. See docs/methods.md.", "",
+        "Coverage note: CDC PLACES 2025 modeled measures cover 2,956 "
+        "counties in 48 states + DC (Kentucky and Pennsylvania are "
+        "absent from the source release; some measures cover fewer "
+        "counties). Counties without a measure are ranked on the "
+        "available components.", "",
+        "## Highest access burden (national top 20)", "",
+        top[cols].to_markdown(index=False), "",
+        "## Lowest access burden (national bottom 10)", "",
+        bottom[cols].to_markdown(index=False), "",
+        "## States ranked by population-weighted burden", "",
+        states[["state", "n_counties", "population",
+                "burden_pop_weighted", "burden_median_county",
+                "uninsured_pct_pop_weighted",
+                "counties_in_national_top_decile",
+                "highest_burden_county"]].to_markdown(index=False), "",
+    ]
+    charts = []
+    try:
+        from .maps import (plot_measure_small_multiples,
+                           plot_national_map, plot_state_tile_cartogram)
+        plot_national_map(df, out_dir / "national_access_map.png")
+        plot_state_tile_cartogram(states,
+                                  out_dir / "state_tile_cartogram.png")
+        plot_measure_small_multiples(
+            df, out_dir / "measure_small_multiples.png")
+        charts += ["national_access_map.png", "state_tile_cartogram.png",
+                   "measure_small_multiples.png"]
+        lines += ["## Maps", "",
+                  "![National access map](national_access_map.png)", "",
+                  "![State tile cartogram](state_tile_cartogram.png)", "",
+                  "![Measure small multiples]"
+                  "(measure_small_multiples.png)", ""]
+    except ImportError:
+        lines += ["_Maps skipped: install matplotlib "
+                  "(`pip install accesskit-health[viz]`)._", ""]
+    try:
+        from .maps import write_plotly_choropleth
+        write_plotly_choropleth(df, out_dir / "national_choropleth.html")
+        charts.append("national_choropleth.html")
+        lines += ["Interactive county choropleth: "
+                  "`national_choropleth.html` (open in a browser).", ""]
+    except ImportError:
+        lines += ["_Interactive choropleth skipped: install plotly "
+                  "(`pip install accesskit-health[maps]`) for "
+                  "`national_choropleth.html`._", ""]
+    summary["charts"] = charts
+    lines.append("_Sources: CDC PLACES 2025 release (BRFSS-based modeled "
+                 "estimates); HRSA HPSA designations. Modeled estimates "
+                 "carry uncertainty — review confidence limits and local "
+                 "context before operational decisions._")
+    (out_dir / "report.md").write_text("\n".join(lines))
+    summary["runtime_seconds"] = round(time.time() - t0, 1)
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    return summary
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="accesskit",
@@ -199,14 +314,27 @@ def main(argv: list[str] | None = None) -> int:
     fetch = sub.add_parser(
         "fetch", help="download real public data (CDC PLACES / HRSA / ACS)")
     fetch.add_argument("source", choices=["places", "hrsa", "acs"])
-    fetch.add_argument("--state", required=True, help="state abbreviation, e.g. CA")
+    fetch.add_argument("--state", required=True,
+                       help="state abbreviation (e.g. CA), or 'all' "
+                            "for places/hrsa national tables")
     fetch.add_argument("--out", default=None, help="output CSV path")
 
     county = sub.add_parser(
-        "county", help="real county access report for a state "
+        "county", help="real county access report for a state, or "
+                       "--state all for every U.S. county "
                        "(CDC PLACES + HRSA, no API key)")
-    county.add_argument("--state", required=True)
-    county.add_argument("--out", default="accesskit-county-report")
+    county.add_argument("--state", required=True,
+                        help="state abbreviation, or 'all' for national")
+    county.add_argument("--out", default=None)
+    county.add_argument("--refresh", action="store_true",
+                        help="re-download public data instead of cache")
+
+    national = sub.add_parser(
+        "national", help="full U.S. county access report with maps "
+                         "(same as county --state all)")
+    national.add_argument("--out", default="accesskit-national-report")
+    national.add_argument("--refresh", action="store_true",
+                          help="re-download public data instead of cache")
 
     args = parser.parse_args(argv)
     if args.command == "fetch":
@@ -223,10 +351,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(df)} rows written to {out}")
         print(df.head(10).to_string(index=False))
         return 0
-    if args.command == "county":
-        summary = _run_county_report(args.state.upper(), Path(args.out))
+    if args.command == "national" or (
+            args.command == "county" and args.state.lower() == "all"):
+        out = args.out or "accesskit-national-report"
+        summary = _run_national_report(Path(out), refresh=args.refresh)
         print(json.dumps(summary, indent=2))
-        print(f"\nReport written to {args.out}/report.md")
+        print(f"\nReport written to {out}/report.md")
+        return 0
+    if args.command == "county":
+        out = args.out or "accesskit-county-report"
+        summary = _run_county_report(args.state.upper(), Path(out))
+        print(json.dumps(summary, indent=2))
+        print(f"\nReport written to {out}/report.md")
         return 0
     if args.command == "demo":
         community = generate_community(

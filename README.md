@@ -6,9 +6,9 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 -->
 
-**Open-source healthcare-access analytics — find provider shortages,
-travel burden, and preventive-care gaps in any U.S. state, from public
-data to a charted report in one command. No API key, no data
+**Open-source healthcare-access analytics — rank every U.S. county in
+CDC PLACES by access burden, or zoom into any state, from public data
+to a charted, mapped report in one command. No API key, no data
 preparation.**
 
 Millions of people — especially in rural and underserved communities —
@@ -18,10 +18,14 @@ are standard in public health but usually locked inside proprietary
 pipelines or one-off spreadsheets. accesskit makes them open,
 reproducible, and usable by anyone.
 
-![California counties with highest access burden](assets/county_access_burden.png)
+![National access-burden map](assets/national_access_map.png)
 
-*Real output: `accesskit county --state CA` (CDC PLACES + HRSA
-shortage-area designations).*
+*Real output: `accesskit national` — 2,956 counties in CDC PLACES
+joined with HRSA shortage-area designations, ranked nationally with
+dark-mode maps, a state tile cartogram, and an interactive
+choropleth.*
+
+![State tile cartogram](assets/state_tile_cartogram.png)
 
 ## Who is this for?
 
@@ -41,17 +45,23 @@ shortage-area designations).*
 ### Real county data — zero preparation
 
 ```bash
-pip install accesskit
-accesskit county --state CA     # any state: TX, NY, WA, ...
+pip install accesskit-health
+accesskit national              # every county in CDC PLACES, ranked + mapped
+accesskit county --state CA     # or any single state: TX, NY, WA, ...
+accesskit county --state all    # same as `accesskit national`
 ```
 
 Downloads CDC PLACES county health measures and HRSA primary-care
 shortage-area designations, joins them, and writes a report with
-charts, a ranked county table, and CSVs. No API key. Raw tables too:
+maps, charts, ranked county/state tables, and CSVs. The national run
+covers 2,956 counties in 48 states + DC (Kentucky and Pennsylvania
+are absent from the CDC PLACES 2025 release) and takes seconds once
+downloads are cached in `~/.cache/accesskit`. No API key. Raw
+tables too:
 
 ```bash
-accesskit fetch places --state CA   # CDC PLACES county measures
-accesskit fetch hrsa --state CA     # HRSA shortage areas by county
+accesskit fetch places --state all  # CDC PLACES, all counties
+accesskit fetch hrsa --state all    # HRSA shortage areas, all counties
 accesskit fetch acs --state CA      # Census ACS (free API key required)
 ```
 
@@ -86,10 +96,12 @@ results. Everything runs locally; nothing is uploaded.
 ### Python API
 
 ```python
-from accesskit import county_access_table, fetch_places
+from accesskit import county_access_table, national_access_table, state_summary
 
-ca = county_access_table("CA")        # real PLACES + HRSA, ranked
-print(ca[["county", "access_burden_score", "access2_pct"]].head())
+us = national_access_table()          # 2,956 counties, national ranks
+print(us[["national_rank", "county", "state", "access_burden_score"]].head())
+print(state_summary(us).head())       # population-weighted state rollup
+ca = county_access_table("CA")        # single state, within-state ranks
 ```
 
 ```python
@@ -111,6 +123,7 @@ print(result["metrics"])                      # ROC-AUC, Brier, precision@decile
 | Question | accesskit answer |
 |---|---|
 | Which counties in our state face the worst access burden? | `accesskit county --state XX` ranked table + charts |
+| How does every U.S. county rank, and where are the national hotspots? | `accesskit national` — hero map, tile cartogram, interactive choropleth, state rollup |
 | Where are the federally designated shortage areas? | HRSA HPSA counts/scores joined to every county |
 | How large are preventive-care gaps by insurance or sex? | Care-gap rates with group sizes and travel medians |
 | Who is most likely to miss preventive care, for outreach? | Calibrated risk model, precision@top-decile, subgroup checks |
@@ -134,8 +147,9 @@ licensed, and runs entirely on your machine.
 | `accesskit.models` | Logistic-regression and gradient-boosting baselines, ROC-AUC / average precision / Brier / precision@top-decile, calibration tables |
 | `accesskit.fairness` | Subgroup prevalence, discrimination, and calibration-gap evaluation |
 | `accesskit.viz` | Report charts: travel burden, shortage by area, care gaps, calibration, county rankings |
+| `accesskit.maps` | Dark-mode national hero map, state tile cartogram, measure small multiples, interactive plotly choropleth (`[maps]` extra) |
 | `accesskit.io` | Validated loading of your own residents/areas/providers CSVs |
-| `accesskit.cli` | `demo` / `analyze` / `fetch` / `county` one-command reports |
+| `accesskit.cli` | `demo` / `analyze` / `fetch` / `county` / `national` one-command reports |
 | `app.py` | Streamlit web app for non-coders |
 
 ## Documentation
@@ -179,7 +193,7 @@ If you use accesskit in your work, please cite it — see
 [CITATION.cff](CITATION.cff):
 
 > Kim, D. H. (2026). *accesskit: Open-source healthcare-access
-> analytics toolkit* (Version 0.2.0) [Software]. MIT License.
+> analytics toolkit* (Version 0.3.0) [Software]. MIT License.
 > ORCID: 0009-0009-2727-6545.
 
 ## License
