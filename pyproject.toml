@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "accesskit"
+version = "0.1.0"
+description = "Open-source healthcare-access analytics: provider ratios, travel burden, shortage scoring, care gaps, calibrated risk models, fairness evaluation."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Do Hyung Kim", email = "dhkim.van@gmail.com" }]
+keywords = ["healthcare access", "care gaps", "public health", "health equity", "predictive modeling", "fairness", "synthetic data"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Healthcare Industry",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+]
+dependencies = ["numpy>=1.24", "pandas>=2.0", "scikit-learn>=1.3", "tabulate>=0.9"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+accesskit = "accesskit.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/REPLACE-ME/accesskit"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
