@@ -30,7 +30,7 @@ all = ["streamlit>=1.30", "matplotlib>=3.7"]
 accesskit = "accesskit.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/REPLACE-ME/accesskit"
+Homepage = "https://github.com/sroycekim/accesskit"
 
 [tool.setuptools.packages.find]
 where = ["src"]
