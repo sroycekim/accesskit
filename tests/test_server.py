@@ -1,4 +1,4 @@
-"""ASGI contract tests for accesskit.server standalone web backend."""
+"""ASGI contract tests for accesskit_health.server standalone web backend."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import json
 
 import pandas as pd
 
-import accesskit.public_data as pdmod
-from accesskit.server import DataStore, _clean, create_app
+import accesskit_health.public_data as pdmod
+from accesskit_health.server import DataStore, _clean, create_app
 
 
 async def _asgi_call(app, method: str, path: str, *, query: str = "", body: bytes = b"", headers: list[tuple[bytes, bytes]] | None = None):
@@ -115,6 +115,10 @@ def test_server_endpoints_end_to_end(monkeypatch, tmp_path):
         assert b"Do Hyung Kim" in body_idx
         assert b"btn-a4-report" in body_idx
         assert b"a4-report-modal" in body_idx
+        assert b"picker-state" in body_idx
+        assert b"county-search" in body_idx
+        assert b"btn-county-search" in body_idx
+        assert b"focus-county-bar" in body_idx
 
         st_rep, _, body_rep = await _asgi_call(app, "GET", "/static/report.js")
         assert st_rep == 200
@@ -131,6 +135,8 @@ def test_server_endpoints_end_to_end(monkeypatch, tmp_path):
         assert st_b == 200
         boot = json.loads(body_b)
         assert boot["fusion"]["n_counties"] == len(sample)
+        assert len(boot["all_counties"]) == len(sample)
+        assert {"fips", "county", "state", "label", "score", "rank"} <= set(boot["all_counties"][0])
 
         st_e, _, body_e = await _asgi_call(app, "GET", "/api/explore", query="state=ALL&mode=strict&budget_k=10")
         assert st_e == 200
@@ -155,7 +161,9 @@ def test_server_endpoints_end_to_end(monkeypatch, tmp_path):
 
         st_u, _, body_u = await _asgi_call(app, "GET", "/api/uncertainty", query="state=ALL&n_sim=50&budget_k=10")
         assert st_u == 200
-        assert json.loads(body_u)["summary"]["n_counties"] == len(sample)
+        unc_json = json.loads(body_u)
+        assert unc_json["summary"]["n_counties"] == len(sample)
+        assert "county_fips" in unc_json["eb_scatter"][0]
 
         st_s, _, body_s = await _asgi_call(app, "GET", "/api/spatial", query="catchment_km=80&border_state=CA")
         assert st_s == 200
@@ -163,7 +171,10 @@ def test_server_endpoints_end_to_end(monkeypatch, tmp_path):
 
         st_a, _, body_a = await _asgi_call(app, "GET", "/api/allocation", query="state=ALL&budget=15")
         assert st_a == 200
-        assert len(json.loads(body_a)["methods"]) == 4
+        al_json = json.loads(body_a)
+        assert len(al_json["methods"]) == 4
+        assert len(al_json["selected_table"]) > 0
+        assert "county_fips" in al_json["selected_table"][0]
 
         st_t, _, body_t = await _asgi_call(app, "GET", "/api/lab/template/residents")
         assert st_t == 200

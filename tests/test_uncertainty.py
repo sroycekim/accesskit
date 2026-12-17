@@ -8,7 +8,7 @@ import pytest
 
 
 def test_estimate_se_from_ci_and_top_k_stability_metrics():
-    from accesskit.uncertainty import estimate_se_from_ci, top_k_stability_metrics
+    from accesskit_health.uncertainty import estimate_se_from_ci, top_k_stability_metrics
 
     ci_low = pd.Series([8.04, 15.0, np.nan])
     ci_high = pd.Series([11.96, 12.0, 20.0])  # second is inverted -> NaN
@@ -24,7 +24,7 @@ def test_estimate_se_from_ci_and_top_k_stability_metrics():
 
 
 def test_empirical_bayes_shrinkage_improves_mse_topk_and_coverage():
-    from accesskit import empirical_bayes_shrink
+    from accesskit_health import empirical_bayes_shrink
 
     rng = np.random.default_rng(2026)
     n = 400
@@ -49,7 +49,7 @@ def test_empirical_bayes_shrinkage_improves_mse_topk_and_coverage():
 
 
 def test_monte_carlo_rank_stability_reproducible_and_detects_missingness_variance():
-    from accesskit import monte_carlo_rank_stability
+    from accesskit_health import monte_carlo_rank_stability
 
     rng = np.random.default_rng(7)
     n = 120

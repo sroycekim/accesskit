@@ -1,4 +1,4 @@
-"""accesskit: open-source healthcare-access analytics toolkit.
+"""accesskit_health: open-source healthcare-access analytics toolkit (PyPI: accesskit-health).
 
 Synthetic community data, provider ratios, travel-time burden,
 shortage-area scoring, care-gap rates, calibrated missed-care risk
@@ -29,7 +29,7 @@ from .validation import (benjamini_hochberg, cross_validate_eb_composite,
                          evaluate_external_capture, leave_one_state_out_splits,
                          spatial_block_cv_splits, subgroup_capture_equity)
 
-__version__ = "0.4.3"
+__version__ = "0.5.0"
 
 __all__ = [
     "CommunityConfig", "allocate_resources", "backtest_trajectories",

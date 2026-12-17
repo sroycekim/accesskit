@@ -362,13 +362,121 @@ html, body {
   flex-wrap: wrap;
 }
 
-.county-picker .glass-input {
-  width: 170px;
+.picker-state {
+  min-width: 108px;
 }
 
 .county-select {
-  min-width: 245px;
-  max-width: 290px;
+  min-width: 225px;
+  max-width: 280px;
+}
+
+.county-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.county-search-input {
+  width: 270px;
+}
+
+.btn-search {
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 8px;
+  background: rgba(14, 116, 144, 0.28);
+  color: #e0f2fe;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.72rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-search:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: var(--cyan);
+}
+
+.search-popover {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 150;
+  max-height: 320px;
+  overflow-y: auto;
+  background: rgba(7, 12, 24, 0.98);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 12px;
+  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.9);
+  padding: 0.3rem;
+}
+
+.search-popover.open {
+  display: block;
+}
+
+.suggest-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.46rem 0.64rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.80rem;
+  color: var(--ink-soft);
+}
+
+.suggest-item:hover, .suggest-item.active {
+  background: rgba(56, 189, 248, 0.18);
+  color: var(--ink);
+}
+
+.suggest-meta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.71rem;
+  color: var(--cyan);
+  white-space: nowrap;
+}
+
+.suggest-empty {
+  padding: 0.58rem 0.72rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.focus-county-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  background: rgba(11, 16, 30, 0.84);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cyan);
+  border-radius: 12px;
+  padding: 0.52rem 0.95rem;
+  margin-bottom: 1rem;
+}
+
+.focus-left, .focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+#focus-county-label {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 0.94rem;
+  color: var(--ink);
 }
 
 .tab-panel {
@@ -691,6 +799,11 @@ table.ak-table tbody td {
 
 table.ak-table tbody tr.clickable { cursor: pointer; }
 table.ak-table tbody tr:hover { background: rgba(56, 189, 248, 0.08); }
+table.ak-table tbody tr.selected-row {
+  background: rgba(56, 189, 248, 0.14);
+  box-shadow: inset 3px 0 0 var(--cyan);
+}
+table.ak-table tbody tr.selected-row td { color: var(--ink); font-weight: 600; }
 
 /* Action Playbook Cards */
 .playbook-stack {
@@ -1286,7 +1399,7 @@ code {
     color: #111827 !important;
   }
 
-  .bg-grid, .bg-aurora, .topbar, .shell, #ak-tooltip, .report-toolbar {
+  .bg-grid, .bg-aurora, .topbar, .shell, #ak-tooltip, .report-toolbar, .focus-county-bar {
     display: none !important;
   }
 

@@ -24,4 +24,4 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev,all]" pytest-cov
-      - run: pytest -v --cov=accesskit --cov-report=term-missing
+      - run: pytest -v --cov=accesskit_health --cov-report=term-missing

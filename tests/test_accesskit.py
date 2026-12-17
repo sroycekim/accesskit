@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from accesskit import (
+from accesskit_health import (
     CommunityConfig,
     build_feature_matrix,
     calibration_table,
@@ -84,8 +84,8 @@ def test_csv_roundtrip_and_validation(community, tmp_path):
 
 def test_report_charts_written(community, tmp_path):
     pytest.importorskip("matplotlib")
-    from accesskit.models import calibration_table
-    from accesskit.viz import make_report_charts
+    from accesskit_health.models import calibration_table
+    from accesskit_health.viz import make_report_charts
 
     shortage = shortage_score(community["areas"], community["residents"])
     gaps = {by: care_gap_rates(community["residents"], by)
@@ -102,7 +102,7 @@ def test_report_charts_written(community, tmp_path):
 
 
 def test_sample_counties_bundled():
-    from accesskit import load_sample_counties
+    from accesskit_health import load_sample_counties
 
     df = load_sample_counties()
     assert len(df) == 58  # California counties
@@ -112,7 +112,7 @@ def test_sample_counties_bundled():
 
 
 def test_public_data_validation_and_acs_key(monkeypatch):
-    from accesskit import fetch_acs, fetch_hrsa_hpsa, fetch_places
+    from accesskit_health import fetch_acs, fetch_hrsa_hpsa, fetch_places
 
     with pytest.raises(ValueError, match="unknown state"):
         fetch_places("XX")
@@ -139,7 +139,7 @@ def _fake_national(monkeypatch):
     """Small multi-state county table without network."""
     import numpy as np
 
-    import accesskit.public_data as pdmod
+    import accesskit_health.public_data as pdmod
 
     rng = np.random.default_rng(3)
     rows = []
@@ -171,7 +171,7 @@ def _fake_national(monkeypatch):
 
 
 def test_national_table_and_state_summary(monkeypatch):
-    from accesskit import national_access_table, state_summary
+    from accesskit_health import national_access_table, state_summary
 
     _fake_national(monkeypatch)
     df = national_access_table()
@@ -188,8 +188,8 @@ def test_national_table_and_state_summary(monkeypatch):
 
 def test_national_maps_written(monkeypatch, tmp_path):
     pytest.importorskip("matplotlib")
-    from accesskit import national_access_table, state_summary
-    from accesskit.maps import (plot_measure_small_multiples,
+    from accesskit_health import national_access_table, state_summary
+    from accesskit_health.maps import (plot_measure_small_multiples,
                                 plot_national_map,
                                 plot_state_tile_cartogram)
 
@@ -206,8 +206,8 @@ def test_national_maps_written(monkeypatch, tmp_path):
 
 def test_plotly_choropleth_html(monkeypatch, tmp_path):
     pytest.importorskip("plotly")
-    from accesskit import national_access_table
-    from accesskit.maps import write_plotly_choropleth
+    from accesskit_health import national_access_table
+    from accesskit_health.maps import write_plotly_choropleth
 
     _fake_national(monkeypatch)
     out = write_plotly_choropleth(national_access_table(),
@@ -217,7 +217,7 @@ def test_plotly_choropleth_html(monkeypatch, tmp_path):
 
 
 def test_cli_national_report(monkeypatch, tmp_path):
-    from accesskit.cli import main
+    from accesskit_health.cli import main
 
     _fake_national(monkeypatch)
     assert main(["national", "--out", str(tmp_path / "nat")]) == 0

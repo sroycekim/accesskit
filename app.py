@@ -39,8 +39,8 @@ _src = Path(__file__).resolve().parent / "src"
 if _src.is_dir() and str(_src) not in sys.path:
     sys.path.insert(0, str(_src))
 
-import accesskit.public_data as _pdmod  # noqa: E402
-from accesskit import (  # noqa: E402
+import accesskit_health.public_data as _pdmod  # noqa: E402
+from accesskit_health import (  # noqa: E402
     CommunityConfig,
     __version__,
     allocate_resources,
@@ -76,8 +76,8 @@ from accesskit import (  # noqa: E402
     travel_burden,
     two_step_fca,
 )
-from accesskit.models import calibration_slope_intercept  # noqa: E402
-from accesskit.public_data import default_cache_dir  # noqa: E402
+from accesskit_health.models import calibration_slope_intercept  # noqa: E402
+from accesskit_health.public_data import default_cache_dir  # noqa: E402
 
 _LOADER_LOCK = threading.Lock()
 _GEOJSON_URL = (
@@ -1169,7 +1169,7 @@ def _render_tab_forecasting(
             hist_full = places_panel[places_panel["county_fips"] == focus_fips].sort_values("brfss_year")
             if len(hist_full):
                 # Compute wave proxy anchored to county's historical PLACES indicators.
-                from accesskit.forecast import _compute_wave_proxy_scores
+                from accesskit_health.forecast import _compute_wave_proxy_scores
 
                 hp_scored = _compute_wave_proxy_scores(places_panel)
                 chist = hp_scored[hp_scored["county_fips"] == focus_fips].sort_values("brfss_year").dropna(subset=["_wave_proxy_score"])

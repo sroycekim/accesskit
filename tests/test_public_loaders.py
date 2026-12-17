@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-import accesskit.public_data as pdmod
-from accesskit import (
+import accesskit_health.public_data as pdmod
+from accesskit_health import (
     cli,
     fetch_all_public_data,
     fetch_chrr,

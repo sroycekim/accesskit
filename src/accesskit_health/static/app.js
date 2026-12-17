@@ -54,6 +54,12 @@ const state = {
   budgetK: 100,
   mapLayer: "access_burden_score",
   selectedFips: "",
+  pickerState: "ALL",
+  desiredBorderState: "",
+  allCounties: [],
+  countyByFips: new Map(),
+  suggestMatches: [],
+  suggestIdx: -1,
   hintsEnabled: localStorage.getItem("ak_hints") !== "0",
   glossaryCat: "All",
   geojson: null,
@@ -245,7 +251,14 @@ function renderKpis(containerId, cards) {
     .join("");
 }
 
-function renderTable(containerId, cols, rows, onRowClick) {
+function highlightSelectedRows() {
+  const fips = state.selectedFips;
+  document.querySelectorAll("table.ak-table tbody tr[data-fips]").forEach((tr) => {
+    tr.classList.toggle("selected-row", Boolean(fips) && tr.dataset.fips === fips);
+  });
+}
+
+function renderTable(containerId, cols, rows, onRowClick, rowKey = "county_fips") {
   if (!rows || !rows.length) {
     $(containerId).innerHTML = `<div class="card-sub" style="padding:1rem;">No rows available.</div>`;
     return;
@@ -253,8 +266,11 @@ function renderTable(containerId, cols, rows, onRowClick) {
   const thead = cols.map((c) => `<th>${esc(c.label)}</th>`).join("");
   const tbody = rows
     .map((r, idx) => {
+      const fips = rowKey && r[rowKey] ? String(r[rowKey]) : "";
+      const isSel = Boolean(fips) && fips === state.selectedFips;
+      const cls = [onRowClick ? "clickable" : "", isSel ? "selected-row" : ""].filter(Boolean).join(" ");
       const tds = cols.map((c) => `<td>${esc(c.fmt ? c.fmt(r[c.key], r) : r[c.key] ?? "—")}</td>`).join("");
-      return `<tr class="${onRowClick ? "clickable" : ""}" data-idx="${idx}">${tds}</tr>`;
+      return `<tr class="${cls}" data-idx="${idx}"${fips ? ` data-fips="${esc(fips)}"` : ""}>${tds}</tr>`;
     })
     .join("");
   $(containerId).innerHTML = `<table class="ak-table"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`;
@@ -265,8 +281,18 @@ function renderTable(containerId, cols, rows, onRowClick) {
   }
 }
 
+function wirePlotClick(divId, getFips) {
+  const el = $(divId);
+  if (!el) return;
+  el.removeAllListeners?.("plotly_click");
+  el.on("plotly_click", (ev) => {
+    const fips = getFips(ev?.points?.[0]);
+    if (fips) selectCountyGlobal(fips);
+  });
+}
+
 // ---------------------------------------------------------------------------
-// Bootstrap & County Selector Sync
+// Bootstrap, Cascading State+County Picker, Search & Cross-Tab Sync
 // ---------------------------------------------------------------------------
 async function initBootstrap() {
   const boot = await fetchJson("/api/bootstrap");
@@ -275,6 +301,15 @@ async function initBootstrap() {
 
   const sel = $("global-scope");
   sel.innerHTML = `<option value="ALL">National (All)</option>` + boot.states.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+
+  state.allCounties = boot.all_counties || [];
+  state.countyByFips = new Map(state.allCounties.map((c) => [c.fips, c]));
+  populatePickerStateOptions(boot.states || []);
+  if (!state.selectedFips && state.allCounties.length) {
+    state.selectedFips = state.allCounties[0].fips;
+  }
+  populateCountySelect(state.pickerState);
+  updateFocusBar();
 
   const f = boot.fusion;
   const pills = [
@@ -294,43 +329,180 @@ async function initBootstrap() {
       { key: "dataset", label: "Federal Dataset" },
       { key: "agency", label: "Agency" },
       { key: "coverage", label: "Coverage & Scope" },
-      { key: "role", label: "Role in AccessKit" },
+      { key: "role", label: "Role in Observatory" },
     ],
-    boot.ledger
+    boot.ledger,
+    null,
+    ""
   );
   renderGlossary();
 }
 
-function populateCountySelect(filterText = "") {
-  if (!state.exploreData?.county_index) return;
-  const q = filterText.trim().toLowerCase();
-  const list = state.exploreData.county_index;
-  const filtered = q ? list.filter((c) => c.label.toLowerCase().includes(q) || c.fips.includes(q)) : list;
-  const rankMap = new Map(list.map((c, idx) => [c.fips, idx + 1]));
+function populatePickerStateOptions(states) {
+  const el = $("picker-state");
+  if (!el) return;
+  el.innerHTML = `<option value="ALL">All States</option>` + states.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  el.value = state.pickerState;
+}
+
+function populateCountySelect(stateFilter = state.pickerState) {
+  const source = state.allCounties.length ? state.allCounties : state.exploreData?.county_index || [];
+  if (!source.length) return;
+  const filtered = stateFilter && stateFilter !== "ALL" ? source.filter((c) => c.state === stateFilter) : source;
   const sel = $("county-select");
   sel.innerHTML = filtered.length
     ? filtered
-        .map((c) => `<option value="${esc(c.fips)}">#${rankMap.get(c.fips)} · ${esc(c.label)} [${c.score.toFixed(1)}]</option>`)
+        .map((c, idx) => {
+          const rank = c.rank || idx + 1;
+          const label = stateFilter === "ALL" ? `${c.state} — ${c.county} (${c.fips})` : `${c.county}, ${c.state} (${c.fips})`;
+          return `<option value="${esc(c.fips)}">#${rank} · ${esc(label)} [${c.score.toFixed(1)}]</option>`;
+        })
         .join("")
-    : `<option value="">No counties match filter</option>`;
+    : `<option value="">No counties in state</option>`;
   if (filtered.some((c) => c.fips === state.selectedFips)) {
     sel.value = state.selectedFips;
-  } else if (filtered.length && !q) {
-    state.selectedFips = filtered[0].fips;
-    sel.value = state.selectedFips;
+  } else if (filtered.length) {
+    sel.value = filtered[0].fips;
   }
 }
 
-function syncSelectedCounty(fips) {
-  if (!fips) return;
-  state.selectedFips = fips;
-  const sel = $("county-select");
-  if ([...sel.options].some((o) => o.value === fips)) {
-    sel.value = fips;
+function updateFocusBar() {
+  const meta = state.countyByFips.get(state.selectedFips);
+  const lblEl = $("focus-county-label");
+  const metaEl = $("focus-county-meta");
+  const scopeBtn = $("btn-focus-scope-state");
+  if (!lblEl || !metaEl || !scopeBtn) return;
+  if (!meta) {
+    lblEl.textContent = state.selectedFips || "No county selected";
+    metaEl.textContent = "—";
+    return;
   }
-  loadCountySpotlight(fips);
-  if (state.tab === "forecast") loadForecast();
-  else state.loadedTabs.delete("forecast");
+  lblEl.textContent = `${meta.county}, ${meta.state} (${meta.fips})`;
+  metaEl.textContent = `National #${meta.rank.toLocaleString()} · Burden ${meta.score.toFixed(1)} / 100`;
+  scopeBtn.textContent = state.scope === meta.state ? "Reset Scope: National" : `Filter Scope: ${meta.state}`;
+}
+
+function closeSuggestions() {
+  const pop = $("county-suggestions");
+  if (!pop) return;
+  pop.classList.remove("open");
+  pop.setAttribute("aria-hidden", "true");
+  state.suggestIdx = -1;
+}
+
+function renderSuggestions() {
+  const pop = $("county-suggestions");
+  if (!pop) return;
+  const matches = state.suggestMatches;
+  if (!matches.length) {
+    pop.innerHTML = `<div class="suggest-empty">No U.S. counties match your query. Try a county name (e.g. Elmore), state code (AL), or 5-digit FIPS.</div>`;
+  } else {
+    pop.innerHTML = matches
+      .map(
+        (c, i) => `
+        <div class="suggest-item ${i === state.suggestIdx ? "active" : ""}" role="option" data-fips="${esc(c.fips)}">
+          <span><strong>${esc(c.county)}, ${esc(c.state)}</strong> <span class="card-sub">(${esc(c.fips)})</span></span>
+          <span class="suggest-meta">#${c.rank} · ${c.score.toFixed(1)}</span>
+        </div>`
+      )
+      .join("");
+    pop.querySelectorAll(".suggest-item").forEach((item) =>
+      item.addEventListener("pointerdown", (ev) => {
+        ev.preventDefault();
+        commitSearchSelection(item.dataset.fips);
+      })
+    );
+  }
+  pop.classList.add("open");
+  pop.setAttribute("aria-hidden", "false");
+}
+
+function updateSearchSuggestions(openIfEmpty = false) {
+  const inp = $("county-search");
+  const q = (inp?.value || "").trim().toLowerCase();
+  if (!q && !openIfEmpty) {
+    state.suggestMatches = [];
+    closeSuggestions();
+    return;
+  }
+  const list = state.allCounties;
+  if (!q) {
+    state.suggestMatches = list.slice(0, 12);
+    state.suggestIdx = 0;
+    renderSuggestions();
+    return;
+  }
+  const scored = [];
+  for (const c of list) {
+    const cname = c.county.toLowerCase();
+    const st = c.state.toLowerCase();
+    const lbl = c.label.toLowerCase();
+    let tier = 9;
+    if (c.fips.startsWith(q) || cname.startsWith(q)) tier = 0;
+    else if (st === q || `${cname}, ${st}`.startsWith(q)) tier = 1;
+    else if (lbl.includes(q)) tier = 2;
+    if (tier < 9) scored.push({ tier, c });
+  }
+  scored.sort((a, b) => a.tier - b.tier || a.c.rank - b.c.rank);
+  state.suggestMatches = scored.slice(0, 12).map((x) => x.c);
+  state.suggestIdx = state.suggestMatches.length ? 0 : -1;
+  renderSuggestions();
+}
+
+async function commitSearchSelection(fips) {
+  const meta = state.countyByFips.get(fips);
+  closeSuggestions();
+  if (!meta) return;
+  const inp = $("county-search");
+  if (inp) inp.value = `${meta.county}, ${meta.state}`;
+  await selectCountyGlobal(meta.fips);
+}
+
+async function selectCountyGlobal(fips, opts = {}) {
+  if (!fips) return;
+  const norm = String(fips).padStart(5, "0");
+  const meta = state.countyByFips.get(norm) || state.countyByFips.get(fips);
+  if (!meta) return;
+
+  state.selectedFips = meta.fips;
+  state.pickerState = meta.state;
+  if ($("picker-state")) $("picker-state").value = meta.state;
+  populateCountySelect(meta.state);
+  if ($("county-select")) $("county-select").value = meta.fips;
+  updateFocusBar();
+
+  state.desiredBorderState = meta.state;
+  const spEl = $("sp-state");
+  let borderChanged = false;
+  if (spEl && [...spEl.options].some((o) => o.value === meta.state)) {
+    borderChanged = spEl.value !== meta.state;
+    spEl.value = meta.state;
+  } else if (state.spatialData?.kpis?.border_state !== meta.state) {
+    borderChanged = true;
+  }
+
+  if (!opts.skipScopeAutoSwitch && state.scope !== "ALL" && state.scope !== meta.state) {
+    state.scope = meta.state;
+    if ($("global-scope")) $("global-scope").value = meta.state;
+    state.loadedTabs.clear();
+    await switchTab(state.tab);
+    return;
+  }
+
+  highlightSelectedRows();
+  if (state.tab === "explore") {
+    await loadCountySpotlight(meta.fips);
+  }
+  if (state.tab === "forecast") {
+    await loadForecast();
+  } else {
+    state.loadedTabs.delete("forecast");
+  }
+  if (state.tab === "spatial" && borderChanged) {
+    await loadSpatial();
+  } else if (borderChanged) {
+    state.loadedTabs.delete("spatial");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -341,10 +513,19 @@ async function loadExplorer() {
   const data = await fetchJson(url);
   state.exploreData = data;
 
-  if (!state.selectedFips || !data.county_index.some((c) => c.fips === state.selectedFips)) {
+  if (!state.selectedFips || (state.scope !== "ALL" && !data.county_index.some((c) => c.fips === state.selectedFips))) {
     state.selectedFips = data.county_index[0]?.fips || "";
   }
-  populateCountySelect($("county-filter").value);
+  if (!state.allCounties.length && data.county_index?.length) {
+    state.allCounties = data.county_index.map((c, idx) => ({ ...c, rank: idx + 1 }));
+    state.countyByFips = new Map(state.allCounties.map((c) => [c.fips, c]));
+  }
+  const activeMeta = state.countyByFips.get(state.selectedFips);
+  if (activeMeta && state.scope !== "ALL") state.pickerState = activeMeta.state;
+  else if (activeMeta && state.pickerState !== "ALL") state.pickerState = activeMeta.state;
+  if ($("picker-state")) $("picker-state").value = state.pickerState;
+  populateCountySelect(state.pickerState);
+  updateFocusBar();
 
   const k = data.kpis;
   renderKpis("exp-kpis", [
@@ -385,7 +566,8 @@ async function loadExplorer() {
       { key: "broadband_pct", label: "Broadband %", fmt: (v) => fmtNum(v, 1) },
     ],
     data.ranked_table,
-    (row) => syncSelectedCounty(row.county_fips)
+    (row) => selectCountyGlobal(row.county_fips),
+    "county_fips"
   );
 
   await Promise.all([renderExplorerMap(false), renderExplorerRight(), loadCountySpotlight(state.selectedFips)]);
@@ -423,15 +605,10 @@ async function renderExplorerMap(forceReset = false) {
   const plotFn = forceReset ? Plotly.newPlot : Plotly.react;
   await plotFn("chart-exp-map", [trace], layout, MAP_PLOT_CFG);
 
-  const el = $("chart-exp-map");
-  el.removeAllListeners?.("plotly_click");
-  el.on("plotly_click", (ev) => {
-    const fips = ev?.points?.[0]?.location;
-    if (fips) syncSelectedCounty(fips);
-  });
+  wirePlotClick("chart-exp-map", (pt) => pt?.location);
 }
 
-function renderExplorerRight() {
+async function renderExplorerRight() {
   if (!state.exploreData) return;
   if (state.scope === "ALL") {
     $("exp-right-title").textContent = "State Burden & Population Landscape (Top 30)";
@@ -454,7 +631,9 @@ function renderExplorerRight() {
         line: { color: "#03050a", width: 1.5 },
       },
     };
-    return Plotly.react("chart-exp-treemap", [trace], baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 } }), PLOT_CFG);
+    await Plotly.react("chart-exp-treemap", [trace], baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 } }), PLOT_CFG);
+    wirePlotClick("chart-exp-treemap", (pt) => state.allCounties.find((c) => c.state === pt?.label)?.fips);
+    return;
   }
 
   $("exp-right-title").textContent = `${state.scope} Access Burden Distribution`;
@@ -662,6 +841,7 @@ async function loadForecast() {
       name: reg,
       x: sub.map((r) => r.current_score),
       y: sub.map((r) => r.delta_5y),
+      customdata: sub.map((r) => r.county_fips),
       text: sub.map((r) => `${r.county}, ${r.state}`),
       marker: { color: REGIME_COLORS[reg] || "#38bdf8", size: sub.map((r) => Math.max(5, Math.min(18, Math.sqrt(r.population || 25000) / 30))), opacity: 0.72 },
       hovertemplate: "<b>%{text}</b><br>2025: %{x:.1f} | +5Y Δ: %{y:+.2f}<extra></extra>",
@@ -683,6 +863,7 @@ async function loadForecast() {
     }),
     PLOT_CFG
   );
+  wirePlotClick("chart-fc-quadrant", (pt) => pt?.customdata);
 
   if (data.xai) {
     const xai = data.xai;
@@ -739,9 +920,18 @@ async function loadForecast() {
 }
 
 function syncCountySelectionQuiet(fips) {
+  if (!fips) return;
   state.selectedFips = fips;
+  const meta = state.countyByFips.get(fips);
+  if (meta) {
+    state.pickerState = meta.state;
+    if ($("picker-state")) $("picker-state").value = meta.state;
+    populateCountySelect(meta.state);
+    state.desiredBorderState = meta.state;
+  }
   const sel = $("county-select");
-  if ([...sel.options].some((o) => o.value === fips)) sel.value = fips;
+  if (sel && [...sel.options].some((o) => o.value === fips)) sel.value = fips;
+  updateFocusBar();
 }
 
 // ---------------------------------------------------------------------------
@@ -769,6 +959,7 @@ async function loadUncertainty() {
         mode: "markers",
         x: cat.map((r) => r.rank_median),
         y: cat.map((r) => `${r.county}, ${r.state}`),
+        customdata: cat.map((r) => r.county_fips),
         error_x: { type: "data", symmetric: false, array: cat.map((r) => Math.max(0, r.rank_ci_high - r.rank_median)), arrayminus: cat.map((r) => Math.max(0, r.rank_median - r.rank_ci_low)), color: "rgba(148,163,184,0.48)" },
         marker: { size: 9, color: cat.map((r) => r[fc]), colorscale: EMERALD_SCALE, showscale: true, colorbar: { title: "Freq", thickness: 11 } },
       },
@@ -776,6 +967,7 @@ async function loadUncertainty() {
     baseLayout({ margin: { l: 150, r: 24, t: 18, b: 54 }, xaxis: axTitle("Simulated Rank (1 = Highest Burden, 95% Interval)"), yaxis: axTitle("County") }),
     PLOT_CFG
   );
+  wirePlotClick("chart-unc-caterpillar", (pt) => pt?.customdata);
 
   await Plotly.react(
     "chart-unc-drivers",
@@ -790,11 +982,29 @@ async function loadUncertainty() {
   await Plotly.react(
     "chart-unc-eb",
     [
-      { type: "scatter", mode: "markers", x: eb.map((r) => r.raw), y: eb.map((r) => r.eb_mean), text: eb.map((r) => `${r.county}, ${r.state}`), marker: { size: 6, color: eb.map((r) => r.se), colorscale: AURORA_SCALE, opacity: 0.8 }, showlegend: false },
+      { type: "scatter", mode: "markers", x: eb.map((r) => r.raw), y: eb.map((r) => r.eb_mean), customdata: eb.map((r) => r.county_fips), text: eb.map((r) => `${r.county}, ${r.state}`), marker: { size: 6, color: eb.map((r) => r.se), colorscale: AURORA_SCALE, opacity: 0.8 }, showlegend: false },
       { type: "scatter", mode: "lines", x: [lo, hi], y: [lo, hi], line: { dash: "dash", color: "#94a3b8" }, showlegend: false },
     ],
     baseLayout({ margin: { l: 58, r: 20, t: 14, b: 50 }, xaxis: axTitle("Raw PLACES Uninsured (%)"), yaxis: axTitle("Empirical-Bayes Shrunk (%)") }),
     PLOT_CFG
+  );
+  wirePlotClick("chart-unc-eb", (pt) => pt?.customdata);
+
+  renderTable(
+    "unc-ranked-table",
+    [
+      { key: "county", label: "County" },
+      { key: "state", label: "State" },
+      { key: "county_fips", label: "FIPS" },
+      { key: "rank_median", label: "Median Rank", fmt: (v) => fmtNum(v, 0) },
+      { key: "rank_iqr", label: "Rank IQR", fmt: (v) => fmtNum(v, 1) },
+      { key: fc, label: `Top-${s.budget_k} Freq`, fmt: (v) => (v == null ? "—" : `${(Number(v) * 100).toFixed(1)}%`) },
+      { key: "access_burden_score", label: "Burden", fmt: (v) => fmtNum(v, 1) },
+      { key: "primary_instability_driver", label: "Primary Driver" },
+    ],
+    (data.table || []).slice(0, 100),
+    (row) => selectCountyGlobal(row.county_fips),
+    "county_fips"
   );
   state.loadedTabs.add("uncertainty");
 }
@@ -813,16 +1023,23 @@ async function renderSpatialMap(forceReset = false) {
     baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: false, geo: { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" } } }),
     MAP_PLOT_CFG
   );
+  wirePlotClick("chart-sp-map", (pt) => pt?.location);
 }
 
 async function loadSpatial() {
-  const bs = $("sp-state").value || "IL";
+  if (state.desiredBorderState && $("sp-state") && [...$("sp-state").options].some((o) => o.value === state.desiredBorderState)) {
+    $("sp-state").value = state.desiredBorderState;
+  }
+  const bs = state.desiredBorderState || $("sp-state").value || "IL";
   const url = `/api/spatial?catchment_km=${$("sp-catch").value}&decay=${$("sp-decay").value}&sigma=${$("sp-sigma").value}&border_state=${bs}`;
   const data = await fetchJson(url);
   state.spatialData = data;
 
   if ($("sp-state").options.length <= 1 && data.conus_states.length) {
     $("sp-state").innerHTML = data.conus_states.map((s) => `<option value="${esc(s)}" ${s === bs ? "selected" : ""}>${esc(s)}</option>`).join("");
+  }
+  if ([...$("sp-state").options].some((o) => o.value === data.kpis.border_state)) {
+    $("sp-state").value = data.kpis.border_state;
   }
 
   $("sp-supply-note").textContent = `Workforce source: ${data.supply_source} · Scroll zoom disabled; click Reset View to restore CONUS framing.`;
@@ -839,11 +1056,27 @@ async function loadSpatial() {
   await Plotly.react(
     "chart-sp-border",
     [
-      { type: "bar", orientation: "h", name: "Within-State Only", y: b15.map((r) => r.county), x: b15.map((r) => r.access_within_10k), marker: { color: "#f97316" } },
-      { type: "bar", orientation: "h", name: "Cross-Border Included", y: b15.map((r) => r.county), x: b15.map((r) => r.access_cross_10k), marker: { color: "#10b981" } },
+      { type: "bar", orientation: "h", name: "Within-State Only", y: b15.map((r) => r.county), x: b15.map((r) => r.access_within_10k), customdata: b15.map((r) => r.county_fips), marker: { color: "#f97316" } },
+      { type: "bar", orientation: "h", name: "Cross-Border Included", y: b15.map((r) => r.county), x: b15.map((r) => r.access_cross_10k), customdata: b15.map((r) => r.county_fips), marker: { color: "#10b981" } },
     ],
     baseLayout({ margin: { l: 120, r: 20, t: 18, b: 78 }, legendBottom: true, xaxis: axTitle("Effective PCPs per 10,000 Residents"), yaxis: { ticksuffix: "  ", ...axTitle("County") }, extra: { barmode: "group" } }),
     PLOT_CFG
+  );
+  wirePlotClick("chart-sp-border", (pt) => pt?.customdata);
+
+  renderTable(
+    "sp-border-table",
+    [
+      { key: "county", label: "County" },
+      { key: "county_fips", label: "FIPS" },
+      { key: "population", label: "Population", fmt: (v) => (v == null ? "—" : Math.round(v).toLocaleString()) },
+      { key: "access_within_10k", label: "Within-State PCP / 10k", fmt: (v) => fmtNum(v, 2) },
+      { key: "access_cross_10k", label: "Cross-Border PCP / 10k", fmt: (v) => fmtNum(v, 2) },
+      { key: "border_pct_change", label: "Border Shift (%)", fmt: (v) => (v == null ? "—" : `${Number(v) >= 0 ? "+" : ""}${Number(v).toFixed(1)}%`) },
+    ],
+    (data.border_table || []).slice(0, 100),
+    (row) => selectCountyGlobal(row.county_fips),
+    "county_fips"
   );
   state.loadedTabs.add("spatial");
 }
@@ -872,6 +1105,7 @@ async function renderAllocationMap(forceReset = false) {
     }),
     MAP_PLOT_CFG
   );
+  wirePlotClick("chart-al-map", (pt) => pt?.location);
 }
 
 async function loadAllocation() {
@@ -914,6 +1148,21 @@ async function loadAllocation() {
   );
 
   await renderAllocationMap(false);
+  renderTable(
+    "al-selected-table",
+    [
+      { key: "county", label: "County" },
+      { key: "state", label: "State" },
+      { key: "county_fips", label: "FIPS" },
+      { key: "access_burden_score_raw", label: "Burden", fmt: (v) => fmtNum(v, 1) },
+      { key: "stylized_cost", label: "Cost", fmt: (v) => fmtNum(v, 2) },
+      { key: "uncertainty_proxy", label: "Unc. Proxy", fmt: (v) => fmtNum(v, 2) },
+      { key: "equity_group", label: "Equity Group" },
+    ],
+    data.selected_table || [],
+    (row) => selectCountyGlobal(row.county_fips),
+    "county_fips"
+  );
   state.loadedTabs.add("allocation");
 }
 
@@ -984,6 +1233,13 @@ async function switchTab(tabId) {
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabId}`));
 
   await ensureTabLoaded(tabId);
+  if (tabId === "explore" && state.selectedFips && state.countySpotlight?.county_fips !== state.selectedFips) {
+    await loadCountySpotlight(state.selectedFips);
+  } else if (tabId === "spatial" && state.desiredBorderState && state.spatialData?.kpis?.border_state !== state.desiredBorderState) {
+    await loadSpatial();
+  }
+  highlightSelectedRows();
+  updateFocusBar();
 
   requestAnimationFrame(() => {
     document.querySelectorAll(`#tab-${tabId} .plot-box`).forEach((el) => {
@@ -998,6 +1254,18 @@ function wireEvents() {
 
   $("global-scope").addEventListener("change", () => {
     state.scope = $("global-scope").value;
+    state.pickerState = state.scope;
+    if ($("picker-state")) $("picker-state").value = state.pickerState;
+    populateCountySelect(state.pickerState);
+    if (state.scope !== "ALL") {
+      const firstInState = state.allCounties.find((c) => c.state === state.scope);
+      if (firstInState && state.countyByFips.get(state.selectedFips)?.state !== state.scope) {
+        state.selectedFips = firstInState.fips;
+        state.desiredBorderState = firstInState.state;
+        if ($("county-select")) $("county-select").value = firstInState.fips;
+      }
+    }
+    updateFocusBar();
     state.loadedTabs.clear();
     switchTab(state.tab);
   });
@@ -1027,10 +1295,85 @@ function wireEvents() {
   $("btn-reset-sp-map").addEventListener("click", () => renderSpatialMap(true));
   $("btn-reset-al-map").addEventListener("click", () => renderAllocationMap(true));
 
-  $("county-filter").addEventListener("input", () => populateCountySelect($("county-filter").value));
+  $("picker-state").addEventListener("change", () => {
+    const st = $("picker-state").value;
+    state.pickerState = st;
+    populateCountySelect(st);
+    const firstFips = $("county-select").value;
+    if (firstFips && state.countyByFips.get(state.selectedFips)?.state !== st) {
+      selectCountyGlobal(firstFips);
+    }
+  });
+
   $("county-select").addEventListener("change", () => {
     const val = $("county-select").value;
-    if (val) syncSelectedCounty(val);
+    if (val) selectCountyGlobal(val);
+  });
+
+  const searchInp = $("county-search");
+  searchInp.addEventListener("input", () => updateSearchSuggestions(false));
+  searchInp.addEventListener("focus", () => {
+    searchInp.select();
+    updateSearchSuggestions(true);
+  });
+  searchInp.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown" && state.suggestMatches.length) {
+      ev.preventDefault();
+      state.suggestIdx = (state.suggestIdx + 1) % state.suggestMatches.length;
+      renderSuggestions();
+    } else if (ev.key === "ArrowUp" && state.suggestMatches.length) {
+      ev.preventDefault();
+      state.suggestIdx = (state.suggestIdx - 1 + state.suggestMatches.length) % state.suggestMatches.length;
+      renderSuggestions();
+    } else if (ev.key === "Enter") {
+      ev.preventDefault();
+      if (state.suggestMatches.length) {
+        const pick = state.suggestMatches[Math.max(0, state.suggestIdx)];
+        if (pick) commitSearchSelection(pick.fips);
+      } else {
+        updateSearchSuggestions(true);
+      }
+    } else if (ev.key === "Escape") {
+      closeSuggestions();
+    }
+  });
+
+  $("btn-county-search").addEventListener("click", () => {
+    const q = searchInp.value.trim();
+    if (!q) {
+      searchInp.focus();
+      updateSearchSuggestions(true);
+      return;
+    }
+    updateSearchSuggestions(false);
+    if (state.suggestMatches.length) {
+      const pick = state.suggestMatches[Math.max(0, state.suggestIdx)];
+      if (pick) commitSearchSelection(pick.fips);
+    }
+  });
+
+  document.addEventListener("pointerdown", (ev) => {
+    if (!ev.target?.closest?.(".county-search-wrap")) closeSuggestions();
+  });
+
+  $("btn-focus-scope-state").addEventListener("click", () => {
+    const meta = state.countyByFips.get(state.selectedFips);
+    if (!meta) return;
+    state.scope = state.scope === meta.state ? "ALL" : meta.state;
+    $("global-scope").value = state.scope;
+    updateFocusBar();
+    state.loadedTabs.clear();
+    switchTab(state.tab);
+  });
+
+  $("btn-focus-explorer").addEventListener("click", async () => {
+    await switchTab("explore");
+    $("radar-county-title")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+
+  $("btn-focus-forecast").addEventListener("click", () => {
+    state.loadedTabs.delete("forecast");
+    switchTab("forecast");
   });
 
   $("btn-jump-forecast").addEventListener("click", () => {
@@ -1078,6 +1421,7 @@ function wireEvents() {
   ["unc-nsim", "unc-corr", "unc-weight"].forEach((id) => $(id).addEventListener("change", loadUncertainty));
   ["sp-catch", "sp-decay", "sp-sigma", "sp-state"].forEach((id) =>
     $(id).addEventListener("input", () => {
+      if (id === "sp-state") state.desiredBorderState = $("sp-state").value;
       $("val-sp-catch").textContent = `${$("sp-catch").value} km`;
       $("val-sp-sigma").textContent = `${$("sp-sigma").value} km`;
       loadSpatial();

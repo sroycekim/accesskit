@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from accesskit.forecast import (
+from accesskit_health.forecast import (
     backtest_trajectories,
     explain_county_drivers,
     explain_predictive_model,

@@ -20,7 +20,7 @@
         <div>
           <div class="brand-row">
             <span class="brand-name">accesskit-health</span>
-            <span class="version-pill" id="version-badge">v0.4.3</span>
+            <span class="version-pill" id="version-badge">v0.5.0</span>
           </div>
           <div class="brand-tagline">Open-Source U.S. Healthcare Access, Forecasting &amp; Equity Observatory</div>
         </div>
@@ -113,11 +113,31 @@
         <span class="mono-pill accent">Loading federal data lake...</span>
       </div>
       <div class="county-picker"
-        data-tip-title="County Selector"
-        data-tip="Filter by typing a county, state, or 5-digit FIPS, or open the dropdown list sorted from highest to lowest Access Burden Score. Updates Explorer 360° Radar and Forecast &amp; XAI.">
-        <span class="ctrl-lbl">County</span>
-        <input id="county-filter" type="search" class="glass-input" placeholder="Filter county or FIPS..." autocomplete="off" />
+        data-tip-title="Global County Picker &amp; Search"
+        data-tip="Pick a State + County from the cascading dropdowns, or type any county name, state code, or 5-digit FIPS and click Search (or pick from the live list). Syncs across all 7 tabs.">
+        <span class="ctrl-lbl">Pick</span>
+        <select id="picker-state" class="glass-select picker-state" aria-label="Filter State">
+          <option value="ALL">All States</option>
+        </select>
         <select id="county-select" class="glass-select county-select" aria-label="Select County"></select>
+        <div class="county-search-wrap">
+          <input id="county-search" type="search" class="glass-input county-search-input" placeholder="Search any county, state, or FIPS (e.g. Elmore, AL)..." autocomplete="off" aria-autocomplete="list" aria-controls="county-suggestions" />
+          <button id="btn-county-search" type="button" class="btn-search">Search</button>
+          <div id="county-suggestions" class="search-popover" role="listbox" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="focus-county-bar" id="focus-county-bar" aria-label="Focused County Summary">
+      <div class="focus-left">
+        <span class="ctrl-lbl">Focused</span>
+        <strong id="focus-county-label">Loading focus county...</strong>
+        <span class="mono-pill accent" id="focus-county-meta">—</span>
+      </div>
+      <div class="focus-actions">
+        <button id="btn-focus-scope-state" class="btn-subtle" type="button">Filter Scope</button>
+        <button id="btn-focus-explorer" class="btn-subtle" type="button">Inspect 360° Profile</button>
+        <button id="btn-focus-forecast" class="btn-glow" type="button">Open 1–10Y Forecast &amp; XAI →</button>
       </div>
     </section>
 
@@ -414,6 +434,16 @@
           <div id="chart-unc-eb" class="plot-box short"></div>
         </article>
       </div>
+
+      <article class="bento-card" style="margin-top: 1rem;">
+        <div class="card-head">
+          <div>
+            <h2>County Rank Stability Table (Click Any Row to Inspect)</h2>
+            <p class="card-sub">Top 100 counties sorted by median simulated rank. Click any row (or dot on Caterpillar / EB charts) to focus that county and sync its state across all tabs.</p>
+          </div>
+        </div>
+        <div class="table-wrap" id="unc-ranked-table"></div>
+      </article>
     </section>
 
     <!-- TAB 4: SPATIAL -->
@@ -482,6 +512,16 @@
           <div id="chart-sp-border" class="plot-box tall"></div>
         </article>
       </div>
+
+      <article class="bento-card" style="margin-top: 1rem;">
+        <div class="card-head">
+          <div>
+            <h2>Border-Distorted Counties (Click Any Row to Inspect)</h2>
+            <p class="card-sub">Counties inside the selected border state ranked by cross-border PCP shift magnitude. Click any row, bar, or map county to focus it.</p>
+          </div>
+        </div>
+        <div class="table-wrap" id="sp-border-table"></div>
+      </article>
     </section>
 
     <!-- TAB 5: ALLOCATION -->
@@ -555,6 +595,16 @@
           <div id="chart-al-map" class="plot-box med"></div>
         </article>
       </div>
+
+      <article class="bento-card" style="margin-top: 1rem;">
+        <div class="card-head">
+          <div>
+            <h2>Robust MILP Selected Priority Counties (Click Any Row to Inspect)</h2>
+            <p class="card-sub">Counties selected by uncertainty-penalized optimization. Click any row or map polygon to focus that county and inspect its forecast or 360° profile.</p>
+          </div>
+        </div>
+        <div class="table-wrap" id="al-selected-table"></div>
+      </article>
     </section>
 
     <!-- TAB 6: CSV & RISK LAB -->
@@ -700,7 +750,7 @@
         <article class="bento-card">
           <h3>Authorship, Licensing &amp; Package Naming</h3>
           <p class="method-prose">
-            Created and maintained by <strong>Do Hyung Kim</strong> (<a class="inline-link" href="https://orcid.org/0009-0009-2727-6545" target="_blank" rel="noopener">ORCID 0009-0009-2727-6545</a>) under the permissive <strong>MIT License</strong>. Distributed on PyPI as <code>accesskit-health</code> to avoid namespace confusion with the unrelated Rust/UI screen-reader accessibility project <em>AccessKit</em>. Not a medical device or official HRSA designation.
+            Created and maintained by <strong>Do Hyung Kim</strong> (<a class="inline-link" href="https://orcid.org/0009-0009-2727-6545" target="_blank" rel="noopener">ORCID 0009-0009-2727-6545</a>) under the permissive <strong>MIT License</strong>. Distributed on PyPI as <code>accesskit-health</code> (imported as <code>import accesskit_health</code> and launched locally via <code>accesskit-health web</code>) with zero namespace collision against the unrelated Rust UI screen-reader project <em>AccessKit</em>. Not a medical device or official HRSA designation.
           </p>
         </article>
       </div>

@@ -8,7 +8,7 @@ import pytest
 
 
 def test_exact_and_robust_milp_match_exhaustive_ground_truth():
-    from accesskit.allocation import allocate_resources, exhaustive_optimal_allocation
+    from accesskit_health.allocation import allocate_resources, exhaustive_optimal_allocation
 
     rng = np.random.default_rng(101)
     n = 12
@@ -55,7 +55,7 @@ def test_exact_and_robust_milp_match_exhaustive_ground_truth():
 
 
 def test_uncertainty_penalty_monotonicity_and_infeasible_detection():
-    from accesskit.allocation import allocate_resources
+    from accesskit_health.allocation import allocate_resources
 
     # County 1: high need (90), high uncertainty (40), cost 5
     # County 2: slightly lower need (85), low uncertainty (2), cost 5

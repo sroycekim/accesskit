@@ -11,8 +11,8 @@ import pytest
 
 
 def test_public_data_mocked_http_and_validation_branches(monkeypatch, tmp_path):
-    import accesskit.public_data as pdmod
-    from accesskit import (
+    import accesskit_health.public_data as pdmod
+    from accesskit_health import (
         county_access_table,
         fetch_acs,
         fetch_hrsa_hpsa,
@@ -155,7 +155,7 @@ def test_public_data_mocked_http_and_validation_branches(monkeypatch, tmp_path):
 
 
 def test_models_io_fairness_spatial_validation_allocation_edge_branches(tmp_path):
-    from accesskit import (
+    from accesskit_health import (
         CommunityConfig,
         allocate_resources,
         benjamini_hochberg,
@@ -168,9 +168,9 @@ def test_models_io_fairness_spatial_validation_allocation_edge_branches(tmp_path
         subgroup_metrics,
         train_baseline,
     )
-    from accesskit.models import calibration_slope_intercept
-    from accesskit.spatial import two_step_fca
-    from accesskit.uncertainty import empirical_bayes_shrink, monte_carlo_rank_stability
+    from accesskit_health.models import calibration_slope_intercept
+    from accesskit_health.spatial import two_step_fca
+    from accesskit_health.uncertainty import empirical_bayes_shrink, monte_carlo_rank_stability
 
     # models edge cases
     assert np.isnan(expected_calibration_error([], []))
@@ -249,7 +249,7 @@ def test_models_io_fairness_spatial_validation_allocation_edge_branches(tmp_path
     })
     ev_inv = evaluate_external_capture(inv_df, "m1", "outcome", k_list=(3,), top_pct=0.2, higher_outcome_is_worse=False)
     assert ev_inv["enrichment_ratio"].iloc[0] > 1.0
-    from accesskit.validation import cross_validate_eb_composite, leave_one_state_out_splits
+    from accesskit_health.validation import cross_validate_eb_composite, leave_one_state_out_splits
     cv_extra = cross_validate_eb_composite(
         inv_df, measure_cols=["m1"], ci_low_cols=["m1_low"], ci_high_cols=["m1_high"],
         outcome_col="outcome", splits=leave_one_state_out_splits(inv_df["state"]),
@@ -279,7 +279,7 @@ def test_models_io_fairness_spatial_validation_allocation_edge_branches(tmp_path
 def test_version_and_metadata_aligned():
     import re
     from pathlib import Path
-    import accesskit
+    import accesskit_health
 
     root = Path(__file__).resolve().parent.parent
     pyproject_text = (root / "pyproject.toml").read_text()
@@ -288,6 +288,23 @@ def test_version_and_metadata_aligned():
 
     py_ver = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_text, re.M).group(1)
     cit_ver = re.search(r"^version:\s*(\S+)", citation_text, re.M).group(1)
-    assert accesskit.__version__ == py_ver == cit_ver == "0.4.3"
+    assert accesskit_health.__version__ == py_ver == cit_ver == "0.5.0"
     assert f"Version {py_ver}" in readme_text
     assert "accesskit[" not in readme_text
+
+
+def test_cli_web_subcommand_dispatch(monkeypatch, tmp_path):
+    from accesskit_health.cli import main
+    import accesskit_health.server as srv
+
+    captured = {}
+    monkeypatch.setattr(srv, "main", lambda args: captured.setdefault("args", list(args)))
+    rc = main(["web", "--host", "0.0.0.0", "--port", "8601", "--no-browser", "--cache-dir", str(tmp_path)])
+    assert rc == 0
+    assert captured["args"] == ["--host", "0.0.0.0", "--port", "8601", "--cache-dir", str(tmp_path)]
+
+    captured.clear()
+    rc2 = main(["serve", "--port", "8602"])
+    assert rc2 == 0
+    assert "--open" in captured["args"]
+    assert "8602" in captured["args"]

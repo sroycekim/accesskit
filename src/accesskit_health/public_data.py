@@ -378,7 +378,7 @@ def load_sample_counties() -> pd.DataFrame:
     Public data (CDC PLACES 2025 release), included so the county
     pipeline can be explored with no network and no API key.
     """
-    ref = resources.files("accesskit").joinpath(
+    ref = resources.files("accesskit_health").joinpath(
         "data", "sample_places_ca.csv")
     with resources.as_file(ref) as path:
         return pd.read_csv(path, dtype={"county_fips": str})

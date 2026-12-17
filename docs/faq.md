@@ -49,6 +49,12 @@ public CDC PLACES data, included for offline exploration.
 The public loaders are U.S.-specific (CDC, HRSA, Census). The
 metrics, models, and CSV pipeline are geography-agnostic.
 
-**How do I cite accesskit?**
+**How do I launch the interactive web observatory locally?**
+Install with `pip install "accesskit-health[web]"` and run `accesskit-health web` (or `uvx --from "accesskit-health[web]" accesskit-health web` with zero setup). It starts locally on `http://127.0.0.1:8509` and opens your browser automatically.
+
+**Why is the Python package imported as `import accesskit_health`?**
+Starting in `v0.5.0`, the internal Python package matches the PyPI distribution name `accesskit-health` (`import accesskit_health`) to guarantee zero import collision with the unrelated Rust/UI screen-reader project `AccessKit` (`pip install accesskit`).
+
+**How do I cite accesskit-health?**
 See `CITATION.cff`, or use GitHub's "Cite this repository" button
 once published.

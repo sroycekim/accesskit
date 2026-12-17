@@ -60,21 +60,37 @@ accesskit analyze --residents-csv residents.csv --areas-csv areas.csv
 # optional: --providers-csv providers.csv
 ```
 
-## Web app (no coding)
+## Web observatory (no coding)
 
-```bash
-pip install "accesskit-health[app]"
-streamlit run app.py
-```
+Choose the install option that fits your environment:
 
-Pick synthetic data, upload CSVs, or load real county data for any
-state and explore metrics, shortage tables/maps, care-gap charts, and
-model results interactively. Uploaded files never leave your machine.
+- **Zero-install 1-line run (`uvx`)**:
+  ```bash
+  uvx --from "accesskit-health[web]" accesskit-health web
+  ```
+- **Standard local install (Recommended)**:
+  ```bash
+  pip install "accesskit-health[web]"
+  accesskit-health web
+  ```
+  Automatically starts the standalone web observatory on `http://127.0.0.1:8509` and opens your browser (pass `--no-browser` or `--port 8600` as needed).
+- **Docker**:
+  ```bash
+  docker build -t accesskit-health .
+  docker run -p 8509:8509 accesskit-health
+  ```
+- **Full suite (incl. Streamlit `app.py`)**:
+  ```bash
+  pip install "accesskit-health[all]"
+  streamlit run app.py
+  ```
+
+Pick synthetic data, upload CSVs, or load real county data across all 2,956+ U.S. counties and explore metrics, 1–10Y forecasts, XAI waterfalls, E2SFCA spatial maps, Robust MILP allocations, and A4 editorial print reports interactively. Uploaded files stay strictly on your machine.
 
 ## Python API
 
 ```python
-from accesskit import county_access_table, national_access_table, state_summary
+from accesskit_health import county_access_table, national_access_table, state_summary
 
 us = national_access_table()          # national ranks, all PLACES counties
 print(state_summary(us).head())
@@ -84,9 +100,9 @@ places = fetch_places("TX")           # raw CDC PLACES county table
 ```
 
 ```python
-from accesskit import (CommunityConfig, generate_community,
-                       shortage_score, care_gap_rates,
-                       build_feature_matrix, train_baseline)
+from accesskit_health import (CommunityConfig, generate_community,
+                              shortage_score, care_gap_rates,
+                              build_feature_matrix, train_baseline)
 
 community = generate_community(CommunityConfig(n_residents=8000, seed=42))
 print(shortage_score(community["areas"], community["residents"]).head())

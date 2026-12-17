@@ -7,7 +7,7 @@ import pandas as pd
 
 
 def test_haversine_and_2sfca_conservation_and_decay():
-    from accesskit.spatial import haversine_distance_km, two_step_fca
+    from accesskit_health.spatial import haversine_distance_km, two_step_fca
 
     # 1 degree latitude at longitude 0 is ~111.19 km
     dmat = haversine_distance_km(np.array([0.0, 1.0]), np.array([0.0, 0.0]))
@@ -39,7 +39,7 @@ def test_haversine_and_2sfca_conservation_and_decay():
 
 
 def test_compare_border_effect_detects_cross_state_provider_gain():
-    from accesskit.spatial import compare_border_effect
+    from accesskit_health.spatial import compare_border_effect
 
     # State A border county (0,0) is 15km from State B supply center (0, 0.135)
     df = pd.DataFrame([

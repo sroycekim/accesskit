@@ -8,7 +8,7 @@ import pandas as pd
 
 
 def test_default_cache_dir_priority(monkeypatch, tmp_path):
-    from accesskit.public_data import default_cache_dir
+    from accesskit_health.public_data import default_cache_dir
 
     acc = tmp_path / "acc_cache"
     xdg = tmp_path / "xdg_cache"
@@ -26,8 +26,8 @@ def test_default_cache_dir_priority(monkeypatch, tmp_path):
 
 
 def test_cli_forwards_cache_dir_and_refresh(monkeypatch, tmp_path):
-    import accesskit.public_data as pdmod
-    from accesskit.cli import main
+    import accesskit_health.public_data as pdmod
+    from accesskit_health.cli import main
 
     calls: list[tuple[str, tuple, dict]] = []
 
@@ -122,8 +122,8 @@ def _make_places_df(rows: list[dict]) -> pd.DataFrame:
 
 def test_county_access_table_row_order_invariance(monkeypatch):
     import numpy as np
-    import accesskit.public_data as pdmod
-    from accesskit import county_access_table
+    import accesskit_health.public_data as pdmod
+    from accesskit_health import county_access_table
 
     places = _make_places_df([
         {"county_fips": "06001", "county": "Alpha", "state": "CA", "population": 100_000,
@@ -164,8 +164,8 @@ def test_county_access_table_row_order_invariance(monkeypatch):
 
 def test_county_access_table_no_prerounding_rank_distortion(monkeypatch):
     import numpy as np
-    import accesskit.public_data as pdmod
-    from accesskit import county_access_table
+    import accesskit_health.public_data as pdmod
+    from accesskit_health import county_access_table
 
     # With 250 counties, 1 rank step in 1 of 4 components = 100 / (250 * 4) = 0.10,
     # and 2 counties separated by 0.04 in raw score round to the same 0.1 display value.
@@ -202,8 +202,8 @@ def test_county_access_table_no_prerounding_rank_distortion(monkeypatch):
 
 
 def test_county_access_table_explicit_tie_policies(monkeypatch):
-    import accesskit.public_data as pdmod
-    from accesskit import county_access_table, select_top_k
+    import accesskit_health.public_data as pdmod
+    from accesskit_health import county_access_table, select_top_k
 
     # 06001 and 06003 are identical -> tied for rank 1; 06005 is strictly lower -> rank 3 (or 2 dense)
     places = _make_places_df([
@@ -244,8 +244,8 @@ def test_county_access_table_explicit_tie_policies(monkeypatch):
 
 def test_county_access_table_missing_policy_and_all_nan_county(monkeypatch):
     import numpy as np
-    import accesskit.public_data as pdmod
-    from accesskit import county_access_table
+    import accesskit_health.public_data as pdmod
+    from accesskit_health import county_access_table
 
     places = _make_places_df([
         {"county_fips": "06001", "county": "AllNaN", "state": "CA", "population": 10_000,
@@ -281,8 +281,8 @@ def test_county_access_table_missing_policy_and_all_nan_county(monkeypatch):
 def test_county_access_table_duplicate_fips_and_invalid_population(monkeypatch):
     import numpy as np
     import pytest
-    import accesskit.public_data as pdmod
-    from accesskit import county_access_table
+    import accesskit_health.public_data as pdmod
+    from accesskit_health import county_access_table
 
     places_dup = _make_places_df([
         {"county_fips": "06001", "county": "Dup", "state": "CA", "population": 100_000,
@@ -320,8 +320,8 @@ def test_county_access_table_duplicate_fips_and_invalid_population(monkeypatch):
 
 def test_county_access_table_hrsa_join_and_missingness_separation(monkeypatch):
     import numpy as np
-    import accesskit.public_data as pdmod
-    from accesskit import county_access_table
+    import accesskit_health.public_data as pdmod
+    from accesskit_health import county_access_table
 
     places = _make_places_df([
         {"county_fips": "06001", "county": "MatchedValid", "state": "CA", "population": 100_000,
@@ -360,7 +360,7 @@ def test_county_access_table_hrsa_join_and_missingness_separation(monkeypatch):
 
 def test_state_summary_weighted_mean_ignores_nan_population_and_handles_all_nan():
     import numpy as np
-    from accesskit import state_summary
+    from accesskit_health import state_summary
 
     counties = pd.DataFrame([
         {
@@ -387,8 +387,8 @@ def test_state_summary_weighted_mean_ignores_nan_population_and_handles_all_nan(
 
 
 def test_legacy_mode_reproduces_v030_behavior(monkeypatch):
-    import accesskit.public_data as pdmod
-    from accesskit import county_access_table
+    import accesskit_health.public_data as pdmod
+    from accesskit_health import county_access_table
 
     places = _make_places_df([
         {"county_fips": "06001", "county": "Alpha", "state": "CA", "population": 100_000,
@@ -411,14 +411,14 @@ def test_legacy_mode_reproduces_v030_behavior(monkeypatch):
 
 
 def test_models_calibration_default_and_posthoc_recalibration():
-    from accesskit import (
+    from accesskit_health import (
         CommunityConfig,
         build_feature_matrix,
         expected_calibration_error,
         generate_community,
         train_baseline,
     )
-    from accesskit.models import calibration_slope_intercept
+    from accesskit_health.models import calibration_slope_intercept
 
     comm = generate_community(CommunityConfig(n_residents=3000, seed=42))
     X, y = build_feature_matrix(comm)
@@ -442,7 +442,7 @@ def test_models_calibration_default_and_posthoc_recalibration():
 
 def test_metrics_zero_population_and_row_order_invariance():
     import numpy as np
-    from accesskit import provider_ratios, shortage_score
+    from accesskit_health import provider_ratios, shortage_score
 
     areas = pd.DataFrame([
         {"area_id": 2, "population": 0, "rurality_score": 0.5, "deprivation_score": 0.5, "n_providers": 2},
@@ -462,7 +462,7 @@ def test_metrics_zero_population_and_row_order_invariance():
 def test_io_validation_and_optional_partial_nan_fill(tmp_path):
     import numpy as np
     import pytest
-    from accesskit import load_community_csv
+    from accesskit_health import load_community_csv
 
     res = pd.DataFrame([
         {"resident_id": 1, "area_id": 10, "travel_minutes": 15.0, "preventive_care_uptake": 1, "age": np.nan},
@@ -490,7 +490,7 @@ def test_io_validation_and_optional_partial_nan_fill(tmp_path):
 
 def test_fairness_preserves_missing_group_and_flags_small_sample():
     import numpy as np
-    from accesskit import subgroup_metrics
+    from accesskit_health import subgroup_metrics
 
     groups = pd.Series(["private", "private", "public", np.nan, np.nan] * 4)
     y_true = np.array([0, 1, 0, 1, 0] * 4)
@@ -503,8 +503,8 @@ def test_fairness_preserves_missing_group_and_flags_small_sample():
 
 def test_cli_synthetic_flag_and_public_loaders_ci_and_detailed_hrsa(monkeypatch, tmp_path):
     import json
-    import accesskit.public_data as pdmod
-    from accesskit.cli import main
+    import accesskit_health.public_data as pdmod
+    from accesskit_health.cli import main
 
     out_demo = tmp_path / "demo_out"
     assert main(["demo", "--residents", "400", "--seed", "7", "--out", str(out_demo)]) == 0

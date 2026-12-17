@@ -8,7 +8,7 @@ import pytest
 
 
 def test_external_capture_and_bh_fdr():
-    from accesskit.validation import benjamini_hochberg, evaluate_external_capture
+    from accesskit_health.validation import benjamini_hochberg, evaluate_external_capture
 
     df = pd.DataFrame({
         "county_fips": [f"06{i:03d}" for i in range(1, 21)],
@@ -28,7 +28,7 @@ def test_external_capture_and_bh_fdr():
 
 
 def test_loso_and_spatial_block_cv_zero_leakage():
-    from accesskit.validation import (
+    from accesskit_health.validation import (
         cross_validate_eb_composite,
         leave_one_state_out_splits,
         spatial_block_cv_splits,

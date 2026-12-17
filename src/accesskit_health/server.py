@@ -1,7 +1,8 @@
 """Standalone Starlette + Uvicorn backend API for the AccessKit web platform.
 
 Run locally:
-    python -m accesskit.server --host 127.0.0.1 --port 8509
+    accesskit-health web
+    # or: python -m accesskit_health.server --host 127.0.0.1 --port 8509
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from starlette.requests import Request
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-import accesskit.public_data as _pdmod
+import accesskit_health.public_data as _pdmod
 from .allocation import allocate_resources
 from .fairness import subgroup_metrics
 from .forecast import (
@@ -488,6 +489,17 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
         places = bundle["places"]
         strict_nat = store.score_counties("ALL", True, "strict")
         states = sorted(places["state"].dropna().unique().tolist())
+        all_counties = [
+            {
+                "fips": str(r["county_fips"]),
+                "county": str(r["county"]),
+                "state": str(r["state"]),
+                "label": f"{r['county']}, {r['state']} ({r['county_fips']})",
+                "score": float(r["access_burden_score"]),
+                "rank": idx + 1,
+            }
+            for idx, (_, r) in enumerate(strict_nat.iterrows())
+        ]
         n_panel = len(bundle["places_panel"]) if bundle["places_panel"] is not None else 0
         n_hrsa_m = len(bundle["hrsa_multi"]) if bundle["hrsa_multi"] is not None else 0
         n_chrr = len(bundle["chrr"]) if bundle["chrr"] is not None else 0
@@ -528,6 +540,7 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
             {
                 "version": _get_version(),
                 "states": states,
+                "all_counties": all_counties,
                 "source_note": bundle["source_note"],
                 "is_offline": bundle["is_offline"],
                 "fusion": {
@@ -909,7 +922,7 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
         se = estimate_se_from_ci(df["access2_ci_low"], df["access2_ci_high"])
         eb = empirical_bayes_shrink(df["access2_pct"], se)
         eb_tbl = pd.DataFrame(
-            {"county": df["county"], "state": df["state"], "raw": df["access2_pct"], "eb_mean": eb["eb_mean"], "se": se}
+            {"county_fips": df["county_fips"], "county": df["county"], "state": df["state"], "raw": df["access2_pct"], "eb_mean": eb["eb_mean"], "se": se}
         ).dropna()
         if len(eb_tbl) > 700:
             eb_tbl = eb_tbl.sample(700, random_state=42)
@@ -1025,6 +1038,13 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
             )
 
         rob_sel = results["robust_milp"]["selected_df"]
+        if len(rob_sel):
+            rob_tbl_df = rob_sel.sort_values("access_burden_score_raw", ascending=False).head(150)
+            selected_table = rob_tbl_df[
+                ["county_fips", "county", "state", "access_burden_score_raw", "stylized_cost", "uncertainty_proxy", "equity_group"]
+            ].to_dict("records")
+        else:
+            selected_table = []
         return _json_resp(
             {
                 "max_budget": max_b,
@@ -1036,6 +1056,7 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
                     "state": rob_sel["state"].tolist() if len(rob_sel) else [],
                     "access_burden_score_raw": rob_sel["access_burden_score_raw"].tolist() if len(rob_sel) else [],
                 },
+                "selected_table": selected_table,
                 "selected_csv": rob_sel.to_csv(index=False) if len(rob_sel) else "",
             }
         )
@@ -1109,12 +1130,21 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
 
 def main(argv: list[str] | None = None) -> None:
     import uvicorn
+    import webbrowser
 
-    parser = argparse.ArgumentParser(description="Run AccessKit standalone web server.")
+    parser = argparse.ArgumentParser(description="Run accesskit-health standalone web observatory.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8509)
+    parser.add_argument("--cache-dir", default=None, help="directory for cached federal datasets")
+    parser.add_argument("--open", action="store_true", help="open default browser automatically on launch")
     args = parser.parse_args(argv)
-    app = create_app()
+    app = create_app(cache_dir=Path(args.cache_dir) if args.cache_dir else None)
+    if args.open:
+        open_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
+        url = f"http://{open_host}:{args.port}/"
+        t = threading.Timer(0.9, lambda: webbrowser.open(url))
+        t.daemon = True
+        t.start()
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

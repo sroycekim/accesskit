@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 — 2026-12-17
+- **Collision-Free Package Namespace (`src/accesskit_health/`)**:
+  Renamed the importable Python package from `accesskit` to `accesskit_health`
+  (`import accesskit_health`) to eliminate top-level module collision with the
+  unrelated PyPI `accesskit` Rust UI accessibility bindings while keeping the
+  PyPI distribution name `accesskit-health`.
+- **One-Command Local Launch & Install Options**:
+  Added `accesskit-health web` (plus `--no-browser`, `--host`, `--port`,
+  `--cache-dir` and `server.py --open`), a lightweight `[web]` optional extra,
+  a repo `Dockerfile`, and full option-by-option local install & launch guides
+  in `README.md`, `docs/usage.md`, and `docs/faq.md`.
+- **Global County Search, Cascading Picker & Cross-Tab Sync (`accesskit_health.server` UI)**:
+  Replaced the single-state filter input with a cascading **State + County**
+  dropdown pair, a live nationwide **County / FIPS autocomplete search** with an
+  explicit **Search** button, a persistent **Focused County** quick-action strip,
+  cross-tab county & state synchronization (including auto-switching single-state
+  scope and Spatial 2SFCA border state), and clickable county inspection across
+  all maps, scatter/bar charts, and new interactive tables in Uncertainty, Spatial,
+  and Allocation tabs.
+
 ## 0.4.3 — 2026-12-17
 - Added a publication-grade **A4 Editorial Print Report** builder
   (`src/accesskit/static/report.js` + `@media print` A4 stylesheet) accessible

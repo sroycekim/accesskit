@@ -352,7 +352,36 @@ def main(argv: list[str] | None = None) -> int:
     national.add_argument("--refresh", action="store_true",
                           help="re-download public data instead of cache")
 
+    web = sub.add_parser(
+        "web",
+        aliases=["serve"],
+        help="launch the local web observatory & open browser")
+    web.add_argument("--host", default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8509)
+    web.add_argument("--no-browser", action="store_true",
+                     help="do not automatically open the web browser")
+    web.add_argument("--cache-dir", default=None,
+                     help="directory for cached public-data downloads")
+
     args = parser.parse_args(argv)
+    if args.command in ("web", "serve"):
+        try:
+            import starlette  # noqa: F401
+            import uvicorn  # noqa: F401
+        except ImportError:
+            parser.exit(
+                2,
+                "Web observatory requires optional dependencies. Install with:\n"
+                '  pip install "accesskit-health[web]"\n',
+            )
+        from . import server
+        srv_args = ["--host", str(args.host), "--port", str(args.port)]
+        if args.cache_dir:
+            srv_args.extend(["--cache-dir", str(args.cache_dir)])
+        if not args.no_browser:
+            srv_args.append("--open")
+        server.main(srv_args)
+        return 0
     if args.command == "fetch":
         from . import public_data
         if args.source == "all":

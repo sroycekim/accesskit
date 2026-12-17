@@ -3,7 +3,7 @@
 Run:  python examples/demo.py
 """
 
-from accesskit import (
+from accesskit_health import (
     CommunityConfig,
     build_feature_matrix,
     calibration_table,
