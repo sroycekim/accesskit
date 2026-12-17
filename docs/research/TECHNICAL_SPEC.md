@@ -3,53 +3,40 @@
 ## 1. Cache Resolution & CLI Forwarding
 
 `accesskit.public_data.default_cache_dir()` resolves the cache directory in order:
-1. `ACCESSKIT_CACHE` environment variable (exact path)
+1. `ACCESSKIT_CACHE` environment variable
 2. `$XDG_CACHE_HOME/accesskit`
 3. `~/.cache/accesskit`
 
-The `fetch`, `county`, and `national` CLI subcommands accept `--cache-dir` and `--refresh`, forwarding both to `fetch_places`, `fetch_hrsa_hpsa`, `county_access_table`, and `national_access_table`.
+The `fetch`, `county`, and `national` CLI subcommands accept `--cache-dir` and `--refresh`, forwarding both to `fetch_places`, `fetch_hrsa_hpsa`, `county_access_table`, and `national_access_table`. `accesskit demo` sets `summary["is_synthetic"] = True` and `accesskit analyze` sets `False`.
 
-## 2. `county_access_table` & `national_access_table` Scoring Modes
+## 2. Public Data Loaders & `county_access_table` (`strict` vs. `legacy`)
 
-`county_access_table(...)` supports explicit policy parameters with `scoring_mode="strict"` (default) and `scoring_mode="legacy"` (reproducing v0.3.0 behavior):
+- `fetch_places(..., include_ci=False, dataset=PLACES_DATASET)` paginates via `$offset` (`_PLACES_PAGE_SIZE=50_000`) and, when `include_ci=True`, pivots `low_confidence_limit` (`<m>_ci_low`), `high_confidence_limit` (`<m>_ci_high`), and `measure_year_min`/`measure_year_max`.
+- `fetch_hrsa_hpsa(..., detailed=False)` filters `HPSA Status == "Designated"` and, when `detailed=True`, deduplicates `HPSA ID` per county (`n_unique_hpsa_ids`), classifies `Designation Type` (`n_geographic_hpsa`, `n_population_hpsa`, `n_facility_hpsa`), and sums `total_hpsa_shortage_fte` and `total_underserved_population`.
+- `county_access_table(..., scoring_mode="strict"|"legacy")`:
+  - `strict` (default): sorts deterministically by `(-access_burden_score_raw, county_fips)`, supports explicit `tie_policy` (`"fips"`, `"min"`, `"average"`, `"dense"`, `"legacy_first"`), `missing_policy` (`"available_mean"`, `"require_all"`, `"min_components"`), `duplicate_fips="error"`, `hrsa_missing_policy="preserve_na"` (with `hrsa_matched`), `NaN` for `population <= 0`, and populates `national_rank` only when `state="all"`.
+  - `legacy`: reproduces v0.3.0 behavior (pre-rounded sorting, `fillna(0)` on HRSA fields, `national_rank` populated on single-state calls).
+- `select_top_k(df, k, *, boundary_policy="include_ties"|"exclude_ties"|"canonical_fips")` resolves boundary ties explicitly within $10^{-12}$.
+- `state_summary(counties, *, legacy=False)` filters `vals.notna() & (population > 0)` in both numerator and denominator of population-weighted means and guards all-`NaN` states.
 
-| Parameter | `scoring_mode="strict"` (default) | `scoring_mode="legacy"` |
-|---|---|---|
-| Ranking score | Unrounded `access_burden_score_raw` (0–100) | Pre-rounded `access_burden_score` (1 decimal) |
-| Tie policy (`tie_policy`) | `"fips"` (deterministic ascending `county_fips`), or `"min"`, `"average"`, `"dense"`, `"legacy_first"` | `"legacy_first"` (input row order) |
-| Row sort | Deterministic `(-access_burden_score_raw, county_fips)` via mergesort, `NaN` last | Input-order-dependent sort on rounded score |
-| Duplicate FIPS (`duplicate_fips`) | `"error"` (raises `ValueError`) | `"legacy_keep"` |
-| Zero / invalid population | `hpsa_per_100k = NaN` when `population <= 0` or `NaN` | Produces `inf` or `NaN` |
-| HRSA missingness (`hrsa_missing_policy`) | `"preserve_na"`: adds `hrsa_matched` bool; `n_hpsa_designations=0` for unmatched; `max_hpsa_score`/`mean_hpsa_score` stay `NaN` when unmatched or missing in source | `"legacy_zero"`: fills all missing HRSA fields with `0` |
-| Component missingness (`missing_policy`) | `"available_mean"` (default), `"require_all"`, or `"min_components"` (`min_components >= 1`); exposes `n_components_available`, `n_components_total` | Available-component mean without counts; all-`NaN` county raises `IntCastingNaNError` |
-| Rank columns | `score_scope`, `scope_rank` (`Int64` or `float` for `"average"`), `national_rank` (populated only for `state="all"`, else `<NA>`), `state_rank` | `national_rank` (`1..N` even for single-state calls), `state_rank` (`int`) |
+## 3. Uncertainty & Stability Engine (`accesskit.uncertainty`)
 
-### Mathematical Definitions
+- `estimate_se_from_ci(ci_low, ci_high, z=1.959964)`: recovers SE from 95% confidence limits, returning `NaN` on invalid or inverted bounds.
+- `empirical_bayes_shrink(values, se, groups=None)`: DerSimonian-Laird random-effects shrinkage $\hat{\theta}_i^{\text{EB}} = B_i y_i + (1 - B_i)\hat{\mu}_{\text{RE}}$, $B_i = \hat{\tau}^2 / (\hat{\tau}^2 + s_i^2)$, returning `eb_mean`, `eb_se`, `shrinkage_weight`, `prior_mean`, `tau2`.
+- `monte_carlo_rank_stability(...)`: propagates CI Gaussian noise truncated to `[0, 100]` (`corr_mode="independent"` or `"empirical_copula"`) and optional weight/leave-one-out perturbations (`weight_mode="equal"`, `"dirichlet"`, `"leave_one_out"`), returning per-county rank median, 95% rank interval, IQR, Top-$K$ / Top-10% inclusion probabilities (or scenario selection frequencies for arbitrary weights), Monte Carlo SE, convergence checks, and variance-driver attribution.
 
-Let $c \in \{1, \dots, M\}$ index the available components for a table ($M = 4$ without HRSA: `access2_pct`, `lacktrpt_pct`, `foodinsecu_pct`, `ghlth_pct`; $M = 5$ with HRSA: adding `hpsa_per_100k_raw = n_hpsa_designations / population * 100_000` where `population > 0`). Each component's within-scope percentile rank is computed via `pandas.Series.rank(pct=True)` over valid rows in the requested geography (`state="all"` nationally, or single state).
+## 4. Independent Validation & Spatial Accessibility (`validation.py`, `spatial.py`)
 
-For county $i$ with $m_i$ non-missing components:
-- Under `missing_policy="available_mean"` (with `min_components=1`):
-  $$S_i^{\text{raw}} = \frac{100}{m_i} \sum_{c: x_{i,c} \text{ valid}} r_{i,c}, \quad m_i \ge \text{min\_components}, \quad \text{else } \text{NaN}.$$
-- Under `missing_policy="require_all"`: $S_i^{\text{raw}}$ is `NaN` whenever $m_i < M$.
-- Display score: $S_i = \text{round}(S_i^{\text{raw}}, 1)$.
-- Rank computation rounds $S_i^{\text{raw}}$ only to 12 decimal places inside tie-aware `.rank()` to prevent IEEE-754 floating-point noise from splitting mathematically identical percentile averages.
+- `evaluate_external_capture(...)` & `benjamini_hochberg(p_values)`: computes enrichment ratio, external top-decile capture recall, Spearman $\rho$, Kendall $\tau$, and BH-FDR $q$-values.
+- `leave_one_state_out_splits` & `spatial_block_cv_splits` + `cross_validate_eb_composite`: fits EB priors and empirical CDF reference distributions strictly inside training folds (zero test leakage).
+- `haversine_distance_km`, `two_step_fca`, & `compare_border_effect`: implements Luo & Wang (2003) 2SFCA (`decay="step"`) and Luo & Qi (2009) E2SFCA (`decay="gaussian"` or `"zones"`), accepting geodesic distances or user-supplied road travel times, plus within-state vs. cross-border distortion measurement.
 
-## 3. Top-$K$ Selection (`select_top_k`)
+## 5. Constrained Resource Allocation Scenarios (`accesskit.allocation`)
 
-`select_top_k(df, k, *, score_col="access_burden_score_raw", id_col="county_fips", boundary_policy="include_ties", higher_is_worse=True)` removes rows with missing `score_col`, sorts deterministically by `(score_col, id_col)`, and resolves boundary ties at rank $K$:
-- `"include_ties"`: includes all rows tied (within $10^{-12}$) at the $K$-th score.
-- `"exclude_ties"`: excludes rows tied at the boundary if including them exceeds $K$.
-- `"canonical_fips"`: breaks ties deterministically by `id_col` to return $\min(K, N_{\text{valid}})$ rows.
+- `allocate_resources(...)` solves binary knapsack selection $\max \sum_i (\mu_i - \lambda s_i) x_i$ subject to $\sum_i c_i x_i \le B$, optional `max_selected`, and minimum subgroup budget-share constraints ($\sum_{i \in G_g} c_i x_i \ge r_g \sum_i c_i x_i$) via `scipy.optimize.milp`, alongside `greedy_rank` and `cost_benefit` baselines.
+- `exhaustive_optimal_allocation(...)` verifies exact zero optimality gap on $N \le 18$ ground-truth instances.
 
-## 4. State Summary (`state_summary`)
+## 6. Model Calibration & Data Validation (`models.py`, `metrics.py`, `io.py`, `fairness.py`)
 
-`state_summary(counties, *, legacy=False)` computes population-weighted state averages using only rows where **both** the target measure is non-missing and `population > 0` (preventing missing-measure counties from shrinking the numerator while inflating the population denominator). Counties with all-`NaN` burden scores are handled safely without raising `ValueError` in `idxmax()`.
-
-## 5. Migration Note (`v0.3.0` -> `strict` default)
-
-- **Backward reproduction:** Pass `scoring_mode="legacy"` to `county_access_table` / `national_access_table` and `legacy=True` to `state_summary` to reproduce prior outputs.
-- **Observed offline CA comparison (58 bundled CDC PLACES counties + deterministic synthetic HRSA fixture):**
-  - Input row-order reversal changed county ordering under `scoring_mode="legacy"` (`legacy_order_invariant = false`), whereas `scoring_mode="strict"` was invariant (`strict_order_invariant = true`).
-  - 28 counties lacking an HPSA score (27 absent from HRSA, 1 matched with `NaN` score) were coerced to `max_hpsa_score = 0.0` under `legacy`, whereas `strict` preserved `NaN` and separated unmatched vs. matched status via `hrsa_matched`.
-  - On a 250-county synthetic near-tie fixture, pre-rounding in `legacy` collapsed 250 counties into 193 unique display scores and caused row-order-dependent rank flips.
+- `train_baseline(..., class_weight=None, calibrate="none"|"sigmoid"|"isotonic")` eliminates the $+0.047$ prior distortion from default `class_weight="balanced"`, separates diagnostic `calibration_table` from training-fold-only `CalibratedClassifierCV`, and adds `expected_calibration_error` and `calibration_slope_intercept`.
+- `provider_ratios` / `shortage_score` guard zero/missing populations (`NaN`) and sort deterministically on unrounded `shortage_score_raw`; `load_community_csv` rejects missing uptake/negative travel/non-positive population and fills partial `NaN`s in optional columns; `subgroup_metrics` preserves `NaN` groups as `"(missing)"` and flags `small_sample` ($n < 30$).

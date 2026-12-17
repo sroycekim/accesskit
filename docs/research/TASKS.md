@@ -1,21 +1,16 @@
 # AccessKit Research & Engineering Task Backlog
 
-## Phase 1 Completed (Session 1)
-- [x] Isolated workspace setup on external SSD and Python 3.12 editable dev environment.
-- [x] Full baseline test run, synthetic demo verification, and empirical audit of all modules.
-- [x] `default_cache_dir()` `XDG_CACHE_HOME` fallback and CLI `--cache-dir` / `--refresh` forwarding.
-- [x] Deterministic `strict` scoring, `select_top_k` boundary policies, explicit `tie_policy` / `missing_policy` / `duplicate_fips` / `hrsa_missing_policy`, `legacy` mode preservation, and NaN-safe `state_summary`.
+## Completed in Phase 1–6 (Local Branch `research/accesskit-audit-20261216`)
+- [x] External SSD workspace isolation, Python 3.12 env, full code & statistical audit.
+- [x] Cache priority (`ACCESSKIT_CACHE` -> `XDG_CACHE_HOME` -> `~/.cache`) & CLI `--cache-dir`/`--refresh`.
+- [x] `strict` vs `legacy` scoring, explicit `tie_policy` / `missing_policy` / `duplicate_fips` / `hrsa_missing_policy`, `select_top_k`, and NaN-safe `state_summary`.
+- [x] Literature search (161 records, 140 included) & live competitor audit (9 tools).
+- [x] Model calibration fix (`class_weight=None`, `CalibratedClassifierCV`, ECE), `metrics`/`io`/`fairness` guards, Socrata `$offset` pagination, PLACES 95% CI & detailed HRSA loaders.
+- [x] Pre-registered `VALIDATION_PROTOCOL.md` & frozen 2024/2025 snapshots with SHA-256 manifest.
+- [x] Modules A–E implementation & real-data validation (`uncertainty.py`, `validation.py`, `spatial.py`, `allocation.py`).
+- [x] 97% total / 95%–100% core computation module coverage, local CI workflow, clean-venv wheel verification, and JOSS + empirical manuscript drafts.
 
-## Open Code Audit Items (Prioritized)
-1. **High — `models.py` (`train_baseline`):** `LogisticRegression(class_weight="balanced")` induces systematic positive calibration bias (`+0.047` on default synthetic community) without post-hoc recalibration; separate diagnostic `calibration_table` from actual Platt/isotonic recalibration and update docstrings/reports honestly.
-2. **Medium — `metrics.py` (`provider_ratios`, `shortage_score`):** Zero/missing `population` can produce `inf`/`NaN` in `providers_per_10k`; `shortage_score` rounds to 1 decimal before sorting (row-order tie-breaking); `care_gap_rates` drops unobserved categorical levels or small-$n$ flags.
-3. **Medium — `io.py` (`load_community_csv`):** Missing `NaN` check on `preventive_care_uptake` before `set(...unique()) <= {0, 1}`; non-positive `population` or `travel_minutes < 0` not validated; missing values in optional columns (`age`, `sex`, etc.) when column exists with partial `NaN`s are not filled by defaults.
-4. **Medium — `fairness.py` (`subgroup_metrics`):** Missing `NaN` group handling (`groupby` drops `NaN` silently), small-$n$ confidence intervals, and calibration/AUC edge cases.
-5. **Low/Approval-gated — Packaging, Docs & CI:** Reconcile version (`0.3.1` vs `0.3.0`), fix `accesskit[app]`/`accesskit[viz]` -> `accesskit-health[...]` in `README.md`/`docs/usage.md`/`app.py`/`cli.py`, harmonize county counts (`2,956` vs `2,957` vs `~3,100`), add GitHub Actions pytest CI workflow.
-
-## Phase 2–6 Research Roadmap
-- **Phase 2:** Literature search (50–100 verified papers) + competitor audit -> `reports/literature.csv`, `reports/competitors.csv`, `reports/NOVELTY.md`.
-- **Phase 3:** Fix `docs/research/VALIDATION_PROTOCOL.md` before live public data experiments; snapshot CDC PLACES, HRSA HPSA (and ACS if needed) with SHA-256 manifests; Module A baseline comparison.
-- **Phase 4:** Module B uncertainty & selection-stability simulation (synthetic ground truth + real data sensitivity).
-- **Phase 5:** Module C independent external/temporal/spatial validation; Module D spatial accessibility (2SFCA/E2SFCA if supply/demand/travel inputs qualify).
-- **Phase 6:** Module E constrained scenario allocation (only after A–C pass); Module F release-candidate verification & manuscript drafts.
+## Remaining User-Approval-Gated Tasks
+1. **Packaging/Metadata Alignment:** Reconcile `pyproject.toml` (`0.3.1`) vs `__init__.py` / `CITATION.cff` / `README.md` (`0.3.0`), fix `accesskit[app]`/`accesskit[viz]` doc references -> `accesskit-health[...]`, and harmonize county-count notes (`2,956` in CDC PLACES 2025 excluding national `US` summary row).
+2. **External Release / Publication:** Merge to `main`, push to GitHub, publish release/PyPI, mint Zenodo DOI, or submit JOSS/empirical manuscripts only upon explicit user approval.
+3. **Optional Extras & Cross-OS CI:** Run optional `[app,maps]` (`streamlit`, `plotly`) tests and verify Linux/Windows runners once CI is pushed.
