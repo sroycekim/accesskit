@@ -16,12 +16,19 @@
   for deduplicated `HPSA ID` / type / shortage FTE counts,
   `XDG_CACHE_HOME` fallback, CLI `--cache-dir` / `--refresh` forwarding,
   and `is_synthetic` summary flag.
-- Uncertainty, validation, spatial, & allocation modules:
+- Uncertainty, validation, spatial, allocation, & forecasting modules:
   added `accesskit.uncertainty` (Empirical Bayes shrinkage & Monte Carlo
   rank stability), `accesskit.validation` (external capture, BH-FDR,
   zero-leakage LOSO & spatial-block CV), `accesskit.spatial` (2SFCA,
-  E2SFCA, border-effect diagnostics), and `accesskit.allocation` (exact &
-  uncertainty-penalized MILP scenarios).
+  E2SFCA, border-effect diagnostics), `accesskit.allocation` (exact &
+  uncertainty-penalized MILP scenarios), and `accesskit.forecast`
+  (1/2/5/10-year damped Empirical-Bayes trajectory forecasting,
+  walk-forward backtesting, exact additive driver attribution, hold-out
+  `HistGradientBoosting` permutation XAI, and action playbooks).
+- Standalone web observatory & refreshed Streamlit workbench:
+  added `accesskit.server` (`python -m accesskit.server`) with a
+  custom Starlette + Plotly.js Bento interface and expanded `app.py` to
+  seven workspaces.
 - Calibration & validation fixes (`models`, `metrics`, `io`, `fairness`):
   unbiased default `class_weight=None` + `CalibratedClassifierCV` & ECE,
   zero-population guards in `provider_ratios`/`shortage_score`, stricter

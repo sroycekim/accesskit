@@ -84,16 +84,18 @@ accesskit analyze --residents-csv residents.csv --areas-csv areas.csv
 Only a few columns are required — see
 [docs/data-schema.md](https://github.com/sroycekim/accesskit/blob/main/docs/data-schema.md).
 
-### Web app (no coding)
+### Web observatory (no coding)
 
 ```bash
-pip install "accesskit-health[app]"
-streamlit run app.py
+pip install "accesskit-health[all]"
+python -m accesskit.server --host 127.0.0.1 --port 8509
 ```
 
-Synthetic data, CSV upload, or real county data for any state —
-interactive metrics, shortage tables/maps, care-gap charts, and model
-results. Everything runs locally; nothing is uploaded.
+Opens the standalone seven-workspace Bento web observatory (Explorer,
+1/2/5/10-year Forecasting & XAI, Uncertainty Audit, Spatial 2SFCA,
+Robust Allocation, CSV & Risk Lab, and Data Ledger & Methods). For a
+Streamlit runtime, `streamlit run app.py` is also included. Everything
+runs locally; zero user data are uploaded.
 
 ### Python API
 
@@ -152,11 +154,13 @@ licensed, and runs entirely on your machine.
 | `accesskit.validation` | Independent external outcome capture, Benjamini-Hochberg FDR, LOSO and spatial-block cross-validation |
 | `accesskit.spatial` | Geodesic/travel-time 2SFCA & E2SFCA spatial accessibility and administrative border-effect diagnostics |
 | `accesskit.allocation` | Exact & uncertainty-penalized MILP resource-allocation scenarios with subgroup equity constraints |
+| `accesskit.forecast` | 1/2/5/10-year damped Empirical-Bayes trajectory forecasting, backtesting, exact additive driver attribution, hold-out outcome XAI, and readiness-checked action playbooks |
+| `accesskit.server` | Standalone Starlette + Plotly.js multi-workspace web observatory (`python -m accesskit.server`) |
 | `accesskit.viz` | Report charts: travel burden, shortage by area, care gaps, calibration, county rankings |
 | `accesskit.maps` | Dark-mode national hero map, state tile cartogram, measure small multiples, interactive plotly choropleth (`[maps]` extra) |
 | `accesskit.io` | Validated loading of your own residents/areas/providers CSVs |
 | `accesskit.cli` | `demo` / `analyze` / `fetch` / `county` / `national` one-command reports |
-| `app.py` | Streamlit web app for non-coders |
+| `app.py` | Seven-tab Streamlit workbench for `[all]` deployments |
 
 ## Documentation
 
