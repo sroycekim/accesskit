@@ -1,4 +1,4 @@
-// accesskit Standalone Frontend Controller (Zero Streamlit, Native Plotly.js)
+// accesskit-health Standalone Frontend Controller
 
 const AURORA_SCALE = [
   [0.0, "#0b1e44"],
@@ -23,6 +23,29 @@ const REGIME_COLORS = {
   "Stabilizing / Lower Burden": "#10b981",
 };
 
+const GLOSSARY_ITEMS = [
+  { term: "Access Burden Score (0–100)", cat: "Scoring", def: "Equal-weight mean of available component percentile ranks across uninsured adults (ACCESS2), transport barriers (LACKTRPT), food insecurity (FOODINSECU), fair/poor health (GHLTH), and HRSA HPSA density per 100k. Higher = greater priority need." },
+  { term: "Access Burden Distribution", cat: "Scoring", def: "Histogram shown on the Explorer right panel when viewing a single state. The X-axis is the Access Burden Score bin (0–100) and the Y-axis is the number of counties in each bin, with a dashed rose line marking the Top-K priority cutoff." },
+  { term: "Strict v0.4 vs. Legacy v0.3", cat: "Scoring", def: "Strict v0.4 ranks counties using unrounded floating-point scores, breaks ties deterministically by county FIPS, preserves missing HRSA scores as NaN, and masks missing population in state averages. Legacy v0.3 reproduces pre-rounding ties and zero-coerced HRSA scores for auditing." },
+  { term: "Top-K & Boundary Tie Policy", cat: "Scoring", def: "Top-K sets the fixed priority county budget (e.g., Top 50, 100, or 250). Explicit boundary tie policies prevent arbitrary row-order selection when multiple counties tie right at the K-th score cutoff." },
+  { term: "County 360° Polar Fingerprint", cat: "Scoring", def: "Eight-axis percentile radar comparing the selected county (crimson) against the active scope median (teal dotted ring) across PLACES survey barriers, HRSA HPSA scores, and household broadband deficit." },
+  { term: "CDC PLACES & Missing HRSN (657 Counties)", cat: "Data", def: "CDC modeled county estimates (2025 release covers 2,956 counties across 48 states + DC; KY and PA absent). About 657 counties omit optional Health-Related Social Needs (food/transport/housing), creating tail-selection distortion if un-audited." },
+  { term: "HRSA Tri-Discipline HPSAs & MUA/P", cat: "Data", def: "Federal Health Professional Shortage Area designations across Primary Care, Mental Health, and Dental plus Medically Underserved Areas/Populations (IMU < 62). Absence of designation reflects application history, not guaranteed adequate care." },
+  { term: "CHR&R Clinical & Workforce Matrix", cat: "Data", def: "County Health Rankings & Roadmaps 2024–2025 external dataset contributing Medicare Preventable Hospital Stays (/100k), Life Expectancy, Premature Death YPLL, AMA PCP/NP supply, household broadband %, and % rurality." },
+  { term: "Empirical Bayes (EB) Shrinkage", cat: "Uncertainty", def: "DerSimonian-Laird normal-normal shrinkage pooling noisy low-population county estimates or historical slopes toward the state/national prior mean according to inverse variance weights." },
+  { term: "Monte Carlo Rank IQR & MCSE", cat: "Uncertainty", def: "Propagates CDC PLACES 95% confidence bounds and weight perturbations across N simulated draws. Rank IQR measures how many rank positions a county swings; MCSE checks Monte Carlo convergence." },
+  { term: "6-Wave Longitudinal Panel (2018–2023)", cat: "Forecast", def: "Harmonized panel combining 2020–2025 CDC PLACES releases (BRFSS 2018–2023) to fit Empirical-Bayes county trend slopes and run walk-forward 2023 hold-out backtests." },
+  { term: "Geometric Trend Damping (φ)", cat: "Forecast", def: "Damping factor in (0, 1] attenuating historical slopes over 1, 2, 5, and 10 years via cumulative factor sum_{k=1..h} φ^k so 10-year projections remain conservative with properly widening confidence cones." },
+  { term: "Counterfactual Policy Levers", cat: "Forecast", def: "Scenario sliders recomputing shifted component percentile ranks against the empirical baseline CDF with phased implementation lag (1Y 45%, 2Y 75%, 5Y/10Y 100%). Represents screening sensitivity, not causal efficacy." },
+  { term: "Exact Additive Driver Attribution", cat: "Forecast", def: "Decomposes a county's score vs. scope median benchmark into signed feature contributions with zero residual error (|Base + ΣΔ − Score| < 10⁻⁹), displayed on the Forecast Waterfall." },
+  { term: "Hold-Out Clinical XAI & PDP", cat: "Forecast", def: "HistGradientBoostingRegressor trained on clean training splits predicting external CHR&R outcomes, explained via hold-out Permutation Importance, county local perturbation shifts, and 1D Partial Dependence curves." },
+  { term: "Readiness-Checked Action Playbook", cat: "Forecast", def: "Translates top positive drivers, trajectory regime, HRSA multi-discipline shortages, and CHR&R broadband/rural readiness (e.g., <75% broadband guardrail) into 0–1 yr, 1–2 yr, and 5–10 yr actions." },
+  { term: "2SFCA & E2SFCA Spatial Access", cat: "Spatial", def: "Two-Step Floating Catchment Area models computing effective primary-care physicians per 10,000 residents within geodesic catchment radii under Gaussian, stepped zone, or uniform distance decay." },
+  { term: "Administrative Border Truncation", cat: "Spatial", def: "Bias quantified by compare_border_effect() when state boundaries artificially block cross-border physicians or patient demand—causing artificial shortage deserts along state lines." },
+  { term: "Exact MILP & Robust MILP (λ)", cat: "Spatial", def: "Mixed-integer linear knapsack optimization maximizing captured county need subject to budget and rural/small-county equity floors, minus λ times measurement uncertainty proxy." },
+  { term: "Calibrated Risk, Brier & ECE", cat: "Uncertainty", def: "Missed preventive-care probabilities audited via ROC-AUC, Brier score, Expected Calibration Error (ECE), calibration slope/intercept, and subgroup fairness tables across insurance/sex." },
+];
+
 const state = {
   tab: "explore",
   scope: "ALL",
@@ -30,10 +53,13 @@ const state = {
   budgetK: 100,
   mapLayer: "access_burden_score",
   selectedFips: "",
+  hintsEnabled: localStorage.getItem("ak_hints") !== "0",
+  glossaryCat: "All",
   geojson: null,
   bootstrap: null,
   exploreData: null,
   forecastData: null,
+  spatialData: null,
   allocData: null,
   loadedTabs: new Set(),
 };
@@ -53,22 +79,26 @@ const esc = (s) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+function axTitle(text) {
+  return { title: { text, standoff: 10, font: { size: 12, color: "#cbd5e1" } } };
+}
+
 function baseLayout(opts = {}) {
   return {
     autosize: true,
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(15, 23, 42, 0.45)",
     font: { family: "'Plus Jakarta Sans', sans-serif", color: "#e2e8f0", size: 12 },
-    margin: opts.margin || { l: 52, r: 24, t: 28, b: opts.legendBottom ? 66 : 42 },
+    margin: opts.margin || { l: 58, r: 24, t: 24, b: opts.legendBottom ? 72 : 52 },
     hoverlabel: { bgcolor: "#070c18", bordercolor: "#38bdf8", font: { family: "'Plus Jakarta Sans', sans-serif", color: "#f8fafc", size: 12 } },
-    xaxis: { gridcolor: "rgba(148,163,184,0.10)", zerolinecolor: "rgba(148,163,184,0.22)", ...(opts.xaxis || {}) },
-    yaxis: { gridcolor: "rgba(148,163,184,0.10)", zerolinecolor: "rgba(148,163,184,0.22)", ...(opts.yaxis || {}) },
+    xaxis: { gridcolor: "rgba(148,163,184,0.10)", zerolinecolor: "rgba(148,163,184,0.22)", automargin: true, ...(opts.xaxis || {}) },
+    yaxis: { gridcolor: "rgba(148,163,184,0.10)", zerolinecolor: "rgba(148,163,184,0.22)", automargin: true, ...(opts.yaxis || {}) },
     ...(opts.legendBottom
       ? {
           legend: {
             orientation: "h",
             yanchor: "top",
-            y: -0.18,
+            y: -0.22,
             xanchor: "center",
             x: 0.5,
             bgcolor: "rgba(0,0,0,0)",
@@ -81,6 +111,7 @@ function baseLayout(opts = {}) {
 }
 
 const PLOT_CFG = { responsive: true, displayModeBar: false };
+const MAP_PLOT_CFG = { responsive: true, displayModeBar: false, scrollZoom: false };
 
 async function fetchJson(url, opts) {
   const r = await fetch(url, opts);
@@ -105,11 +136,101 @@ function downloadBlob(text, filename, mime) {
   URL.revokeObjectURL(a.href);
 }
 
+// ---------------------------------------------------------------------------
+// Hover-Delay Tooltip Engine + Glossary
+// ---------------------------------------------------------------------------
+function initTooltipEngine() {
+  const tip = $("ak-tooltip");
+  const titleEl = $("ak-tooltip-title");
+  const bodyEl = $("ak-tooltip-body");
+  let timer = null;
+  let activeHost = null;
+
+  const hide = () => {
+    clearTimeout(timer);
+    timer = null;
+    activeHost = null;
+    tip.classList.remove("visible");
+    tip.setAttribute("aria-hidden", "true");
+  };
+
+  const syncBtn = () => {
+    const btn = $("toggle-hints");
+    btn.classList.toggle("active", state.hintsEnabled);
+    btn.setAttribute("aria-pressed", state.hintsEnabled ? "true" : "false");
+    btn.textContent = state.hintsEnabled ? "Hints: ON" : "Hints: OFF";
+  };
+  syncBtn();
+
+  $("toggle-hints").addEventListener("click", () => {
+    state.hintsEnabled = !state.hintsEnabled;
+    localStorage.setItem("ak_hints", state.hintsEnabled ? "1" : "0");
+    syncBtn();
+    if (!state.hintsEnabled) hide();
+  });
+
+  document.addEventListener("pointerover", (ev) => {
+    if (!state.hintsEnabled) return;
+    const host = ev.target?.closest?.("[data-tip]");
+    if (!host || host === activeHost) return;
+    hide();
+    activeHost = host;
+    timer = setTimeout(() => {
+      if (!state.hintsEnabled || activeHost !== host) return;
+      const r = host.getBoundingClientRect();
+      titleEl.textContent = host.getAttribute("data-tip-title") || "";
+      bodyEl.textContent = host.getAttribute("data-tip") || "";
+      tip.classList.add("visible");
+      tip.setAttribute("aria-hidden", "false");
+      const tw = tip.offsetWidth || 300;
+      const th = tip.offsetHeight || 90;
+      let left = Math.min(window.innerWidth - tw - 12, Math.max(12, r.left));
+      let top = r.bottom + 8;
+      if (top + th > window.innerHeight - 12) {
+        top = Math.max(12, r.top - th - 8);
+      }
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+    }, 420);
+  });
+
+  document.addEventListener("pointerout", (ev) => {
+    if (activeHost && !activeHost.contains(ev.relatedTarget)) hide();
+  });
+  document.addEventListener("scroll", hide, true);
+  document.addEventListener("mousedown", hide);
+}
+
+function renderGlossary() {
+  const q = ($("glossary-search")?.value || "").trim().toLowerCase();
+  const cat = state.glossaryCat;
+  const items = GLOSSARY_ITEMS.filter((it) => {
+    const catOk = cat === "All" || it.cat === cat;
+    const qOk = !q || it.term.toLowerCase().includes(q) || it.def.toLowerCase().includes(q) || it.cat.toLowerCase().includes(q);
+    return catOk && qOk;
+  });
+  $("glossary-grid").innerHTML = items.length
+    ? items
+        .map(
+          (it) => `
+          <div class="glossary-card">
+            <div class="glossary-hdr">
+              <span class="glossary-term">${esc(it.term)}</span>
+              <span class="mono-pill accent">${esc(it.cat)}</span>
+            </div>
+            <div class="glossary-def">${esc(it.def)}</div>
+          </div>`
+        )
+        .join("")
+    : `<div class="card-sub">No glossary terms matched your filter.</div>`;
+}
+
 function renderKpis(containerId, cards) {
   $(containerId).innerHTML = cards
     .map(
       (c) => `
-      <div class="kpi-card ${c.accent || ""}">
+      <div class="kpi-card ${c.accent || ""}"
+        ${c.tip ? `data-tip-title="${esc(c.label)}" data-tip="${esc(c.tip)}"` : ""}>
         <div class="kpi-lbl">${esc(c.label)}</div>
         <div class="kpi-val">${esc(c.value)}</div>
         <div class="kpi-sub">${esc(c.sub || "")}</div>
@@ -139,7 +260,7 @@ function renderTable(containerId, cols, rows, onRowClick) {
 }
 
 // ---------------------------------------------------------------------------
-// Bootstrap & Global State
+// Bootstrap & County Selector Sync
 // ---------------------------------------------------------------------------
 async function initBootstrap() {
   const boot = await fetchJson("/api/bootstrap");
@@ -151,13 +272,15 @@ async function initBootstrap() {
 
   const f = boot.fusion;
   const pills = [
-    { txt: `${f.n_counties.toLocaleString()} Counties · ${f.n_states} States/DC`, cls: "accent" },
-    ...(f.n_panel_rows ? [{ txt: `PLACES Panel 2018–2023 (${f.n_panel_rows.toLocaleString()} rows)`, cls: "accent" }] : []),
-    ...(f.n_hrsa_multi ? [{ txt: `HRSA PC+MH+DH+MUA (${f.n_hrsa_multi.toLocaleString()} counties)`, cls: "accent" }] : []),
-    ...(f.n_chrr ? [{ txt: `CHR&R 2024–2025 (${f.n_chrr.toLocaleString()} counties)`, cls: "accent" }] : []),
-    { txt: `KY & PA absent in PLACES 2025 · ${f.n_missing_hrsn} missing HRSN`, cls: "warn" },
+    { txt: `${f.n_counties.toLocaleString()} Counties · ${f.n_states} States/DC`, cls: "accent", title: "PLACES 2025 Geographic Scope", tip: "Total counties and states/DC included in the active CDC PLACES 2025 release." },
+    ...(f.n_panel_rows ? [{ txt: `PLACES Panel 2018–2023 (${f.n_panel_rows.toLocaleString()} rows)`, cls: "accent", title: "Longitudinal Trend Panel", tip: "6 historical CDC PLACES county waves used to estimate Empirical-Bayes trajectories and backtests." }] : []),
+    ...(f.n_hrsa_multi ? [{ txt: `HRSA PC+MH+DH+MUA (${f.n_hrsa_multi.toLocaleString()} counties)`, cls: "accent", title: "HRSA Tri-Discipline & MUA", tip: "Merged Primary Care, Mental Health, and Dental HPSAs plus Medically Underserved Areas." }] : []),
+    ...(f.n_chrr ? [{ txt: `CHR&R 2024–2025 (${f.n_chrr.toLocaleString()} counties)`, cls: "accent", title: "CHR&R Clinical Context", tip: "20 clinical, workforce, broadband, and rural indicators with 2024->2025 changes." }] : []),
+    { txt: `KY & PA absent in PLACES 2025 · ${f.n_missing_hrsn} missing HRSN`, cls: "warn", title: "Data Coverage Caveat", tip: "CDC PLACES 2025 omits Kentucky and Pennsylvania, and 657 counties lack optional food/transportation questions." },
   ];
-  $("fusion-pills").innerHTML = pills.map((p) => `<span class="mono-pill ${p.cls}">${esc(p.txt)}</span>`).join("");
+  $("fusion-pills").innerHTML = pills
+    .map((p) => `<span class="mono-pill ${p.cls}" data-tip-title="${esc(p.title)}" data-tip="${esc(p.tip)}">${esc(p.txt)}</span>`)
+    .join("");
 
   renderTable(
     "methods-ledger-table",
@@ -169,6 +292,39 @@ async function initBootstrap() {
     ],
     boot.ledger
   );
+  renderGlossary();
+}
+
+function populateCountySelect(filterText = "") {
+  if (!state.exploreData?.county_index) return;
+  const q = filterText.trim().toLowerCase();
+  const list = state.exploreData.county_index;
+  const filtered = q ? list.filter((c) => c.label.toLowerCase().includes(q) || c.fips.includes(q)) : list;
+  const rankMap = new Map(list.map((c, idx) => [c.fips, idx + 1]));
+  const sel = $("county-select");
+  sel.innerHTML = filtered.length
+    ? filtered
+        .map((c) => `<option value="${esc(c.fips)}">#${rankMap.get(c.fips)} · ${esc(c.label)} [${c.score.toFixed(1)}]</option>`)
+        .join("")
+    : `<option value="">No counties match filter</option>`;
+  if (filtered.some((c) => c.fips === state.selectedFips)) {
+    sel.value = state.selectedFips;
+  } else if (filtered.length && !q) {
+    state.selectedFips = filtered[0].fips;
+    sel.value = state.selectedFips;
+  }
+}
+
+function syncSelectedCounty(fips) {
+  if (!fips) return;
+  state.selectedFips = fips;
+  const sel = $("county-select");
+  if ([...sel.options].some((o) => o.value === fips)) {
+    sel.value = fips;
+  }
+  loadCountySpotlight(fips);
+  if (state.tab === "forecast") loadForecast();
+  else state.loadedTabs.delete("forecast");
 }
 
 // ---------------------------------------------------------------------------
@@ -179,34 +335,34 @@ async function loadExplorer() {
   const data = await fetchJson(url);
   state.exploreData = data;
 
-  const dl = $("county-datalist");
-  dl.innerHTML = data.county_index.map((c) => `<option value="${esc(c.label)}"></option>`).join("");
   if (!state.selectedFips || !data.county_index.some((c) => c.fips === state.selectedFips)) {
     state.selectedFips = data.county_index[0]?.fips || "";
   }
+  populateCountySelect($("county-filter").value);
 
   const k = data.kpis;
   renderKpis("exp-kpis", [
-    { label: "Counties Analyzed", value: k.n_counties.toLocaleString(), sub: state.scope === "ALL" ? "48 States + DC" : `State: ${state.scope}`, accent: "" },
-    { label: "Population Covered", value: fmtPop(k.population), sub: `${k.population.toLocaleString()} residents`, accent: "violet" },
-    { label: `Selected Top-${k.selected_count}`, value: `K=${k.budget_k}`, sub: k.cutoff_score != null ? `Score cutoff ${k.cutoff_score.toFixed(1)}/100` : "", accent: "amber" },
-    { label: "Tri-Discipline HPSAs", value: k.tri_shortage_counties.toLocaleString(), sub: ">=3 of PC / MH / DH / MUA", accent: "crimson" },
+    { label: "Counties Analyzed", value: k.n_counties.toLocaleString(), sub: state.scope === "ALL" ? "48 States + DC" : `State: ${state.scope}`, accent: "", tip: "Total counties with valid CDC PLACES records inside the current Geography Scope." },
+    { label: "Population Covered", value: fmtPop(k.population), sub: `${k.population.toLocaleString()} residents`, accent: "violet", tip: "Sum of CDC PLACES county total populations in active scope." },
+    { label: `Selected Top-${k.selected_count}`, value: `K=${k.budget_k}`, sub: k.cutoff_score != null ? `Score cutoff ${k.cutoff_score.toFixed(1)}/100` : "", accent: "amber", tip: "Counties selected at your Top-K priority cutoff under the active boundary tie policy." },
+    { label: "Tri-Discipline HPSAs", value: k.tri_shortage_counties.toLocaleString(), sub: ">=3 of PC / MH / DH / MUA", accent: "crimson", tip: "Counties holding 3 or 4 overlapping federal shortage designations across Primary Care, Mental Health, Dental, and MUA/P." },
     {
       label: k.median_prev_hosp != null ? "Median Prev. Hosp." : "Median Uninsured",
       value: k.median_prev_hosp != null ? Math.round(k.median_prev_hosp).toLocaleString() : `${fmtNum(k.median_uninsured)}%`,
       sub: k.median_prev_hosp != null ? "CHR&R stays / 100k Medicare" : "Adults 18–64 crude prevalence",
       accent: "emerald",
+      tip: k.median_prev_hosp != null ? "Median CHR&R preventable inpatient hospital stays per 100,000 Medicare enrollees (independent non-BRFSS benchmark)." : "Median CDC PLACES adult uninsured prevalence across counties.",
     },
   ]);
 
   const d = data.audit_diff;
   $("audit-diff-cards").innerHTML = [
-    { lbl: `Top-${k.budget_k} Jaccard (Strict vs Legacy)`, val: d.jaccard.toFixed(3), sub: `${d.overlap} overlapping counties` },
-    { lbl: "Rank-Shifted Counties", val: d.rank_shifted.toLocaleString(), sub: "Pre-rounding & tie policy impact" },
-    { lbl: "HRSA Zero-Coerced", val: d.zero_coerced.toLocaleString(), sub: "Missing HPSA scores coerced to 0 in v0.3" },
+    { lbl: `Top-${k.budget_k} Jaccard (Strict vs Legacy)`, val: d.jaccard.toFixed(3), sub: `${d.overlap} overlapping counties`, tip: "Set overlap (intersection / union) between Strict v0.4 and Legacy v0.3 Top-K lists. 1.000 means identical selection." },
+    { lbl: "Rank-Shifted Counties", val: d.rank_shifted.toLocaleString(), sub: "Pre-rounding & tie policy impact", tip: "Number of counties whose within-scope rank changes once rounding distortion and input-order ties are fixed." },
+    { lbl: "HRSA Zero-Coerced", val: d.zero_coerced.toLocaleString(), sub: "Missing HPSA scores coerced to 0 in v0.3", tip: "Counties lacking a Primary Care HPSA score that Legacy coerced to 0 instead of preserving as missing." },
   ]
     .map(
-      (x) => `<div class="mini-chip"><div class="mini-chip-lbl">${esc(x.lbl)}</div><div class="mini-chip-val">${esc(x.val)}</div><div class="card-sub">${esc(x.sub)}</div></div>`
+      (x) => `<div class="mini-chip" data-tip-title="${esc(x.lbl)}" data-tip="${esc(x.tip)}"><div class="mini-chip-lbl">${esc(x.lbl)}</div><div class="mini-chip-val">${esc(x.val)}</div><div class="card-sub">${esc(x.sub)}</div></div>`
     )
     .join("");
 
@@ -223,18 +379,14 @@ async function loadExplorer() {
       { key: "broadband_pct", label: "Broadband %", fmt: (v) => fmtNum(v, 1) },
     ],
     data.ranked_table,
-    (row) => {
-      state.selectedFips = row.county_fips;
-      $("county-search").value = `${row.county}, ${row.state} (${row.county_fips})`;
-      loadCountySpotlight(row.county_fips);
-    }
+    (row) => syncSelectedCounty(row.county_fips)
   );
 
-  await Promise.all([renderExplorerMap(), renderExplorerRight(), loadCountySpotlight(state.selectedFips)]);
+  await Promise.all([renderExplorerMap(false), renderExplorerRight(), loadCountySpotlight(state.selectedFips)]);
   state.loadedTabs.add("explore");
 }
 
-async function renderExplorerMap() {
+async function renderExplorerMap(forceReset = false) {
   if (!state.exploreData) return;
   const geo = await ensureGeojson();
   const m = state.exploreData.map;
@@ -253,7 +405,7 @@ async function renderExplorerMap() {
     zmax: layer === "access_burden_score" || layer === "compound_shortage_index" ? 100 : undefined,
     marker: { line: { color: "rgba(15,23,42,0.75)", width: 0.35 } },
     colorbar: { title: { text: layer === "access_burden_score" ? "Burden" : "Value", font: { size: 11 } }, thickness: 12, len: 0.78 },
-    hovertemplate: "<b>%{text}</b><br>Value: %{z:.1f}<extra></extra>",
+    hovertemplate: "<b>%{text}</b><br>Value: %{z:.1f}<br><i>Click to inspect county</i><extra></extra>",
   };
 
   const geoLayout =
@@ -261,21 +413,15 @@ async function renderExplorerMap() {
       ? { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" }
       : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" };
 
-  await Plotly.react(
-    "chart-exp-map",
-    [trace],
-    baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { geo: geoLayout } }),
-    PLOT_CFG
-  );
+  const layout = baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: false, geo: geoLayout } });
+  const plotFn = forceReset ? Plotly.newPlot : Plotly.react;
+  await plotFn("chart-exp-map", [trace], layout, MAP_PLOT_CFG);
 
   const el = $("chart-exp-map");
   el.removeAllListeners?.("plotly_click");
   el.on("plotly_click", (ev) => {
     const fips = ev?.points?.[0]?.location;
-    if (fips) {
-      state.selectedFips = fips;
-      loadCountySpotlight(fips);
-    }
+    if (fips) syncSelectedCounty(fips);
   });
 }
 
@@ -283,6 +429,7 @@ function renderExplorerRight() {
   if (!state.exploreData) return;
   if (state.scope === "ALL") {
     $("exp-right-title").textContent = "State Burden & Population Landscape (Top 30)";
+    $("exp-right-sub").textContent = "Tile area = population; color = population-weighted Access Burden Score (higher = greater priority need).";
     const tr = state.exploreData.treemap;
     const trace = {
       type: "treemap",
@@ -303,13 +450,23 @@ function renderExplorerRight() {
     };
     return Plotly.react("chart-exp-treemap", [trace], baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 } }), PLOT_CFG);
   }
+
   $("exp-right-title").textContent = `${state.scope} Access Burden Distribution`;
-  const scores = state.exploreData.map.access_burden_score_raw || state.exploreData.map.access_burden_score;
-  const trace = { type: "histogram", x: scores, nbinsx: 18, marker: { color: "#38bdf8" }, opacity: 0.88 };
+  $("exp-right-sub").textContent = `Histogram of how many counties in ${state.scope} fall into each Access Burden Score bin (0 = lowest burden, 100 = highest). Dashed line marks the Top-K cutoff.`;
+  const scores = (state.exploreData.map.access_burden_score_raw || state.exploreData.map.access_burden_score).filter((v) => v != null);
+  const cutoff = state.exploreData.kpis.cutoff_score;
+  const shapes = cutoff != null ? [{ type: "line", yref: "paper", y0: 0, y1: 1, x0: cutoff, x1: cutoff, line: { color: "#f43f5e", dash: "dash", width: 2 } }] : [];
+  const annotations = cutoff != null ? [{ x: cutoff, y: 0.96, yref: "paper", xanchor: "right", showarrow: false, text: `Top-${state.exploreData.kpis.selected_count} cutoff (${cutoff.toFixed(1)})`, font: { size: 11, color: "#fda4af" }, bgcolor: "rgba(3,5,10,0.75)" }] : [];
+
   return Plotly.react(
     "chart-exp-treemap",
-    [trace],
-    baseLayout({ xaxis: { title: "Access Burden Score" }, yaxis: { title: "Counties" } }),
+    [{ type: "histogram", x: scores, nbinsx: 18, marker: { color: "#38bdf8", line: { color: "#03050a", width: 1 } }, opacity: 0.9, name: "Counties" }],
+    baseLayout({
+      margin: { l: 58, r: 22, t: 24, b: 56 },
+      xaxis: axTitle("Access Burden Score (0 = Lowest, 100 = Highest Burden)"),
+      yaxis: axTitle("Number of Counties"),
+      extra: { shapes, annotations },
+    }),
     PLOT_CFG
   );
 }
@@ -326,24 +483,8 @@ async function loadCountySpotlight(fips) {
     await Plotly.react(
       "chart-exp-radar",
       [
-        {
-          type: "scatterpolar",
-          r: rMed,
-          theta,
-          fill: "toself",
-          fillcolor: "rgba(20,184,166,0.12)",
-          line: { color: "#14b8a6", width: 2, dash: "dot" },
-          name: "Scope Median",
-        },
-        {
-          type: "scatterpolar",
-          r: rCounty,
-          theta,
-          fill: "toself",
-          fillcolor: "rgba(244,63,94,0.26)",
-          line: { color: "#f43f5e", width: 2.8 },
-          name: `${d.county}, ${d.state}`,
-        },
+        { type: "scatterpolar", r: rMed, theta, fill: "toself", fillcolor: "rgba(20,184,166,0.12)", line: { color: "#14b8a6", width: 2, dash: "dot" }, name: "Scope Median" },
+        { type: "scatterpolar", r: rCounty, theta, fill: "toself", fillcolor: "rgba(244,63,94,0.26)", line: { color: "#f43f5e", width: 2.8 }, name: `${d.county}, ${d.state}` },
       ],
       baseLayout({
         margin: { l: 84, r: 84, t: 28, b: 64 },
@@ -377,18 +518,13 @@ async function loadCountySpotlight(fips) {
         },
         marker: { color: "#38bdf8" },
       },
-      {
-        type: "bar",
-        name: "Scope Median",
-        x: d.ci_profile.map((x) => x.measure),
-        y: d.ci_profile.map((x) => x.scope_median),
-        marker: { color: "#475569" },
-      },
+      { type: "bar", name: "Scope Median", x: d.ci_profile.map((x) => x.measure), y: d.ci_profile.map((x) => x.scope_median), marker: { color: "#475569" } },
     ],
     baseLayout({
-      margin: { l: 48, r: 20, t: 18, b: 62 },
+      margin: { l: 56, r: 20, t: 18, b: 74 },
       legendBottom: true,
-      yaxis: { title: "Prevalence (%)" },
+      xaxis: axTitle("CDC PLACES Health & Access Measure"),
+      yaxis: axTitle("Crude Prevalence (%)"),
       extra: { barmode: "group" },
     }),
     PLOT_CFG
@@ -396,18 +532,18 @@ async function loadCountySpotlight(fips) {
 
   const t = d.telemetry;
   $("county-telemetry-strip").innerHTML = [
-    { lbl: "PC HPSA Max", val: t.pc_hpsa_max != null ? `${t.pc_hpsa_max.toFixed(0)}/25` : "None" },
-    { lbl: "MH HPSA Max", val: t.mh_hpsa_max != null ? `${t.mh_hpsa_max.toFixed(0)}/25` : "None" },
-    { lbl: "Dental HPSA", val: t.dh_hpsa_max != null ? `${t.dh_hpsa_max.toFixed(0)}/26` : "None" },
-    { lbl: "HRSA MUA/P", val: t.mua_designated ? `Yes (${fmtNum(t.mua_min_imu)})` : "No" },
-    { lbl: "Broadband / Rural", val: `${fmtNum(t.broadband_pct)}% / ${fmtNum(t.rural_pct)}%` },
+    { lbl: "PC HPSA Max", val: t.pc_hpsa_max != null ? `${t.pc_hpsa_max.toFixed(0)}/25` : "None", tip: "Highest HRSA Primary Care HPSA shortage score (0–25) inside this county." },
+    { lbl: "MH HPSA Max", val: t.mh_hpsa_max != null ? `${t.mh_hpsa_max.toFixed(0)}/25` : "None", tip: "Highest HRSA Mental Health HPSA shortage score (0–25)." },
+    { lbl: "Dental HPSA", val: t.dh_hpsa_max != null ? `${t.dh_hpsa_max.toFixed(0)}/26` : "None", tip: "Highest HRSA Dental Health HPSA shortage score (0–26)." },
+    { lbl: "HRSA MUA/P", val: t.mua_designated ? `Yes (${fmtNum(t.mua_min_imu)})` : "No", tip: "Designated Medically Underserved Area/Population and lowest Index of Medical Underservice score (lower IMU < 62 = higher need)." },
+    { lbl: "Broadband / Rural", val: `${fmtNum(t.broadband_pct)}% / ${fmtNum(t.rural_pct)}%`, tip: "CHR&R share of households with broadband internet and percentage of county population living in rural areas." },
   ]
-    .map((x) => `<div class="mini-chip"><div class="mini-chip-lbl">${esc(x.lbl)}</div><div class="mini-chip-val">${esc(x.val)}</div></div>`)
+    .map((x) => `<div class="mini-chip" data-tip-title="${esc(x.lbl)}" data-tip="${esc(x.tip)}"><div class="mini-chip-lbl">${esc(x.lbl)}</div><div class="mini-chip-val">${esc(x.val)}</div></div>`)
     .join("");
 }
 
 // ---------------------------------------------------------------------------
-// Tab 2: Forecasting & XAI
+// Tab 2: Forecast & XAI
 // ---------------------------------------------------------------------------
 async function loadForecast() {
   const qs = new URLSearchParams({
@@ -423,24 +559,42 @@ async function loadForecast() {
   const data = await fetchJson(`/api/forecast?${qs.toString()}`);
   state.forecastData = data;
   const f = data.focus;
-  state.selectedFips = f.county_fips;
+  syncCountySelectionQuiet(f.county_fips);
 
   const regAccent = { "Accelerating Crisis": "crimson", "Chronic High Burden": "amber", "Emerging Watchlist": "violet" }[f.regime] || "emerald";
   renderKpis("fc-kpis", [
-    { label: "Baseline (2025)", value: f.current_score.toFixed(1), sub: `EB trend ${f.annual_slope_eb >= 0 ? "+" : ""}${f.annual_slope_eb.toFixed(2)}/yr (${f.n_history_waves} waves)` },
-    { label: "Short-Term (+1Y → +2Y)", value: `${f.proj_1y.toFixed(1)} → ${f.proj_2y.toFixed(1)}`, sub: "Calendar 2026–2027", accent: "violet" },
-    { label: "Long-Term (+5Y → +10Y)", value: `${f.proj_5y.toFixed(1)} → ${f.proj_10y.toFixed(1)}`, sub: `95% PI width: ${f.ci95_width_10y.toFixed(1)} pts`, accent: "amber" },
-    { label: "Counterfactual (10Y)", value: f.counterfactual_10y.toFixed(1), sub: `Policy gain: ${f.policy_gain_10y >= 0 ? "+" : ""}${f.policy_gain_10y.toFixed(1)} pts`, accent: "emerald" },
+    { label: "Baseline (2025)", value: f.current_score.toFixed(1), sub: `EB trend ${f.annual_slope_eb >= 0 ? "+" : ""}${f.annual_slope_eb.toFixed(2)}/yr (${f.n_history_waves} waves)`, tip: "Current 2025 Access Burden Score plus Empirical-Bayes shrunk historical annual slope." },
+    { label: "Short-Term (+1Y → +2Y)", value: `${f.proj_1y.toFixed(1)} → ${f.proj_2y.toFixed(1)}`, sub: "Calendar 2026–2027", accent: "violet", tip: "1-year and 2-year damped trajectory forecasts under current trend momentum." },
+    { label: "Long-Term (+5Y → +10Y)", value: `${f.proj_5y.toFixed(1)} → ${f.proj_10y.toFixed(1)}`, sub: `95% PI width: ${f.ci95_width_10y.toFixed(1)} pts`, accent: "amber", tip: "5-year and 10-year damped projections with combined measurement + random-walk 95% interval width." },
+    { label: "Counterfactual (10Y)", value: f.counterfactual_10y.toFixed(1), sub: `Policy gain: ${f.policy_gain_10y >= 0 ? "+" : ""}${f.policy_gain_10y.toFixed(1)} pts`, accent: "emerald", tip: "10-year score under your active counterfactual policy sliders relative to the baseline projection." },
     {
       label: f.regime,
       value: data.backtest ? `MAE ${data.backtest.mae.toFixed(2)}` : f.regime,
       sub: data.backtest ? `2023 hold-out 95% cov: ${(data.backtest.coverage_95 * 100).toFixed(1)}%` : "Single-wave prior",
       accent: regAccent,
+      tip: "Trajectory classification regime plus real 2018–2022 -> 2023 walk-forward hold-out MAE and 95% empirical coverage.",
     },
   ]);
 
-  // 1. Multi-Horizon Fan Chart
-  $("fc-fan-title").textContent = `Multi-Horizon Fan Forecast — ${f.county}, ${f.state}`;
+  $("fc-fan-title").textContent = `Multi-Horizon Forecast Fan — ${f.county}, ${f.state}`;
+  $("fc-delta-pill").textContent = `2035 Baseline ${f.proj_10y.toFixed(1)} → Policy ${f.counterfactual_10y.toFixed(1)} (${f.policy_gain_10y >= 0 ? "+" : ""}${f.policy_gain_10y.toFixed(1)} pts)`;
+
+  // Reflect county data availability on policy sliders (e.g. 657 counties omit LACKTRPT & FOODINSECU).
+  const avail = data.available_levers || {};
+  const toggleLever = (inputId, boxId, valId, ok, fmtFn) => {
+    const inp = $(inputId);
+    const box = $(boxId);
+    const vEl = $(valId);
+    if (!inp || !box || !vEl) return;
+    inp.disabled = !ok;
+    box.classList.toggle("disabled-lever", !ok);
+    vEl.textContent = ok ? fmtFn(inp.value) : "N/A in PLACES 2025";
+  };
+  toggleLever("fc-dunins", "box-dunins", "val-dunins", avail.access2_pct !== false, (v) => `${Number(v).toFixed(1)} pp`);
+  toggleLever("fc-dtrpt", "box-dtrpt", "val-dtrpt", avail.lacktrpt_pct !== false, (v) => `${Number(v).toFixed(1)} pp`);
+  toggleLever("fc-dfood", "box-dfood", "val-dfood", avail.foodinsecu_pct !== false, (v) => `${Number(v).toFixed(1)} pp`);
+  toggleLever("fc-hpsared", "box-hpsared", "val-hpsared", avail.hpsa !== false, (v) => `${v}%`);
+
   const yrs = data.trajectory.map((t) => t.year);
   const fanTraces = [];
   if (data.history?.length) {
@@ -448,69 +602,33 @@ async function loadForecast() {
       type: "scatter",
       x: data.history.map((h) => h.year),
       y: data.history.map((h) => h.score),
+      customdata: data.history.map((h) => h.raw_proxy ?? h.score),
       mode: "lines+markers",
-      name: "Historical PLACES (2020–2025)",
+      name: "Historical Trend (2020–2025, anchored)",
       line: { color: "#c084fc", width: 2.6 },
       marker: { size: 7, color: "#c084fc" },
+      hovertemplate: "Year %{x}: <b>%{y:.1f}</b> (4-metric proxy: %{customdata:.1f})<extra></extra>",
     });
   }
   fanTraces.push(
-    {
-      type: "scatter",
-      x: [...yrs, ...yrs.slice().reverse()],
-      y: [...data.trajectory.map((t) => t.ci95_high), ...data.trajectory.map((t) => t.ci95_low).reverse()],
-      fill: "toself",
-      fillcolor: "rgba(56,189,248,0.12)",
-      line: { color: "rgba(0,0,0,0)" },
-      hoverinfo: "skip",
-      name: "95% Prediction Cone",
-    },
-    {
-      type: "scatter",
-      x: [...yrs, ...yrs.slice().reverse()],
-      y: [...data.trajectory.map((t) => t.ci80_high), ...data.trajectory.map((t) => t.ci80_low).reverse()],
-      fill: "toself",
-      fillcolor: "rgba(56,189,248,0.24)",
-      line: { color: "rgba(0,0,0,0)" },
-      hoverinfo: "skip",
-      name: "80% Prediction Cone",
-    },
-    {
-      type: "scatter",
-      x: yrs,
-      y: data.trajectory.map((t) => t.projected_score),
-      mode: "lines+markers",
-      name: "Baseline Damped Projection",
-      line: { color: "#38bdf8", width: 3.2 },
-      marker: { size: 9, color: "#38bdf8" },
-    },
-    {
-      type: "scatter",
-      x: yrs,
-      y: data.trajectory.map((t) => t.counterfactual_score),
-      mode: "lines+markers",
-      name: "Policy Counterfactual",
-      line: { color: "#10b981", width: 3, dash: "dash" },
-      marker: { size: 8, symbol: "diamond", color: "#10b981" },
-    }
+    { type: "scatter", x: [...yrs, ...yrs.slice().reverse()], y: [...data.trajectory.map((t) => t.ci95_high), ...data.trajectory.map((t) => t.ci95_low).reverse()], fill: "toself", fillcolor: "rgba(56,189,248,0.12)", line: { color: "rgba(0,0,0,0)" }, hoverinfo: "skip", name: "95% Prediction Cone" },
+    { type: "scatter", x: [...yrs, ...yrs.slice().reverse()], y: [...data.trajectory.map((t) => t.ci80_high), ...data.trajectory.map((t) => t.ci80_low).reverse()], fill: "toself", fillcolor: "rgba(56,189,248,0.24)", line: { color: "rgba(0,0,0,0)" }, hoverinfo: "skip", name: "80% Prediction Cone" },
+    { type: "scatter", x: yrs, y: data.trajectory.map((t) => t.projected_score), mode: "lines+markers", name: "Baseline (Do-Nothing, Damped φ)", line: { color: "#38bdf8", width: 3.2 }, marker: { size: 9, color: "#38bdf8" } },
+    { type: "scatter", x: yrs, y: data.trajectory.map((t) => t.counterfactual_score), mode: "lines+markers", fill: "tonexty", fillcolor: "rgba(16,185,129,0.16)", name: "Policy Counterfactual (Active Levers)", line: { color: "#10b981", width: 3, dash: "dash" }, marker: { size: 8, symbol: "diamond", color: "#10b981" } }
   );
   await Plotly.react(
     "chart-fc-fan",
     fanTraces,
     baseLayout({
-      margin: { l: 52, r: 22, t: 20, b: 74 },
+      margin: { l: 58, r: 22, t: 20, b: 82 },
       legendBottom: true,
-      xaxis: { title: "Calendar Release Year (Observed 2020–2025 · Forecast 2026–2035)" },
-      yaxis: { title: "Burden Score (0–100)", range: [0, 105] },
-      extra: {
-        hovermode: "x unified",
-        shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 65, y1: 65, line: { color: "rgba(244,63,94,0.5)", dash: "dot", width: 1.5 } }],
-      },
+      xaxis: axTitle("Calendar Release Year (Observed 2020–2025 · Forecast 2026–2035)"),
+      yaxis: { ...axTitle("Access Burden Score (0–100)"), range: [0, 105] },
+      extra: { hovermode: "x unified", shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 65, y1: 65, line: { color: "rgba(244,63,94,0.5)", dash: "dot", width: 1.5 } }] },
     }),
     PLOT_CFG
   );
 
-  // 2. Additive Driver Waterfall
   const wf = data.waterfall;
   $("fc-wf-err").textContent = `Err ${wf.sum_check_error.toExponential(1)}`;
   const wfX = ["Benchmark", ...wf.drivers.map((d) => d.label.replace(" (18-64)", "")), "County Score"];
@@ -519,28 +637,15 @@ async function loadForecast() {
   const wfText = [wf.base_score.toFixed(1), ...wf.drivers.map((d) => `${d.contribution >= 0 ? "+" : ""}${d.contribution.toFixed(1)}`), wf.county_score.toFixed(1)];
   await Plotly.react(
     "chart-fc-waterfall",
-    [
-      {
-        type: "waterfall",
-        x: wfX,
-        y: wfY,
-        measure: wfM,
-        text: wfText,
-        textposition: "outside",
-        increasing: { marker: { color: "#f43f5e" } },
-        decreasing: { marker: { color: "#10b981" } },
-        totals: { marker: { color: "#38bdf8" } },
-        connector: { line: { color: "rgba(148,163,184,0.35)", width: 1.2 } },
-      },
-    ],
+    [{ type: "waterfall", x: wfX, y: wfY, measure: wfM, text: wfText, textposition: "outside", increasing: { marker: { color: "#f43f5e" } }, decreasing: { marker: { color: "#10b981" } }, totals: { marker: { color: "#38bdf8" } }, connector: { line: { color: "rgba(148,163,184,0.35)", width: 1.2 } } }],
     baseLayout({
-      margin: { l: 48, r: 20, t: 24, b: 78 },
-      yaxis: { title: "Burden Points", range: [0, Math.max(112, wf.county_score + 16)] },
+      margin: { l: 56, r: 20, t: 24, b: 84 },
+      xaxis: axTitle("Scoring Component Contribution"),
+      yaxis: { ...axTitle("Access Burden Points"), range: [0, Math.max(112, wf.county_score + 16)] },
     }),
     PLOT_CFG
   );
 
-  // 3. 4-Quadrant Regime Matrix
   const regimes = [...new Set(data.quadrant.map((r) => r.regime))];
   const qTraces = regimes.map((reg) => {
     const sub = data.quadrant.filter((r) => r.regime === reg);
@@ -551,41 +656,27 @@ async function loadForecast() {
       x: sub.map((r) => r.current_score),
       y: sub.map((r) => r.delta_5y),
       text: sub.map((r) => `${r.county}, ${r.state}`),
-      marker: {
-        color: REGIME_COLORS[reg] || "#38bdf8",
-        size: sub.map((r) => Math.max(5, Math.min(18, Math.sqrt(r.population || 25000) / 30))),
-        opacity: 0.72,
-      },
+      marker: { color: REGIME_COLORS[reg] || "#38bdf8", size: sub.map((r) => Math.max(5, Math.min(18, Math.sqrt(r.population || 25000) / 30))), opacity: 0.72 },
       hovertemplate: "<b>%{text}</b><br>2025: %{x:.1f} | +5Y Δ: %{y:+.2f}<extra></extra>",
     };
   });
   const fPt = data.quadrant.find((r) => r.county_fips === f.county_fips);
   if (fPt) {
-    qTraces.push({
-      type: "scatter",
-      mode: "markers",
-      name: `${f.county} (Focus)`,
-      x: [fPt.current_score],
-      y: [fPt.delta_5y],
-      marker: { size: 16, symbol: "star", color: "#facc15", line: { color: "#03050a", width: 1.5 } },
-    });
+    qTraces.push({ type: "scatter", mode: "markers", name: `${f.county} (Focus)`, x: [fPt.current_score], y: [fPt.delta_5y], marker: { size: 16, symbol: "star", color: "#facc15", line: { color: "#03050a", width: 1.5 } } });
   }
   await Plotly.react(
     "chart-fc-quadrant",
     qTraces,
     baseLayout({
-      margin: { l: 54, r: 20, t: 18, b: 74 },
+      margin: { l: 60, r: 20, t: 18, b: 82 },
       legendBottom: true,
-      xaxis: { title: "Current Burden Score (2025)" },
-      yaxis: { title: "Projected 5-Year Change (pts)" },
-      extra: {
-        shapes: [{ type: "line", yref: "paper", y0: 0, y1: 1, x0: 65, x1: 65, line: { color: "rgba(248,250,252,0.4)", dash: "dash" } }],
-      },
+      xaxis: axTitle("Current Access Burden Score (2025)"),
+      yaxis: axTitle("Projected 5-Year Change (pts)"),
+      extra: { shapes: [{ type: "line", yref: "paper", y0: 0, y1: 1, x0: 65, x1: 65, line: { color: "rgba(248,250,252,0.4)", dash: "dash" } }] },
     }),
     PLOT_CFG
   );
 
-  // 4. Outcome XAI (Global Permutation + Local Perturbation + PDP)
   if (data.xai) {
     const xai = data.xai;
     $("fc-xai-title").textContent = `Hold-Out XAI -> ${xai.target_label}`;
@@ -594,59 +685,28 @@ async function loadForecast() {
     const imps = xai.importances.slice().reverse();
     await Plotly.react(
       "chart-fc-xai",
-      [
-        {
-          type: "bar",
-          orientation: "h",
-          x: imps.map((r) => r.importance_mean),
-          y: imps.map((r) => r.label),
-          error_x: { type: "data", array: imps.map((r) => r.importance_std), color: "#94a3b8" },
-          marker: { color: imps.map((r) => r.importance_mean), colorscale: AURORA_SCALE },
-        },
-      ],
-      baseLayout({ margin: { l: 185, r: 24, t: 18, b: 48 }, xaxis: { title: "Permutation R² Drop (Hold-Out)" }, yaxis: { ticksuffix: "  " } }),
+      [{ type: "bar", orientation: "h", x: imps.map((r) => r.importance_mean), y: imps.map((r) => r.label), error_x: { type: "data", array: imps.map((r) => r.importance_std), color: "#94a3b8" }, marker: { color: imps.map((r) => r.importance_mean), colorscale: AURORA_SCALE } }],
+      baseLayout({ margin: { l: 190, r: 24, t: 18, b: 54 }, xaxis: axTitle("Hold-Out Permutation R² Drop"), yaxis: { ticksuffix: "  ", ...axTitle("") } }),
       PLOT_CFG
     );
 
     const locs = (xai.local_explanations || []).slice().reverse();
     await Plotly.react(
       "chart-fc-local",
-      [
-        {
-          type: "bar",
-          orientation: "h",
-          x: locs.map((r) => r.local_effect),
-          y: locs.map((r) => r.label),
-          marker: { color: locs.map((r) => (r.local_effect >= 0 ? "#f43f5e" : "#10b981")) },
-        },
-      ],
-      baseLayout({ margin: { l: 185, r: 24, t: 16, b: 44 }, xaxis: { title: `Local Shift vs Median (${f.county})` }, yaxis: { ticksuffix: "  " } }),
+      [{ type: "bar", orientation: "h", x: locs.map((r) => r.local_effect), y: locs.map((r) => r.label), marker: { color: locs.map((r) => (r.local_effect >= 0 ? "#f43f5e" : "#10b981")) } }],
+      baseLayout({ margin: { l: 190, r: 24, t: 16, b: 50 }, xaxis: axTitle(`Local Outcome Shift vs. Median (${f.county})`), yaxis: { ticksuffix: "  ", ...axTitle("") } }),
       PLOT_CFG
     );
 
     const pdp = xai.pdp || [];
     await Plotly.react(
       "chart-fc-pdp",
-      [
-        {
-          type: "scatter",
-          mode: "lines+markers",
-          x: pdp.map((p) => p.x),
-          y: pdp.map((p) => p.y_mean),
-          line: { color: "#a855f7", width: 3 },
-          marker: { size: 6 },
-        },
-      ],
-      baseLayout({
-        margin: { l: 64, r: 24, t: 16, b: 46 },
-        xaxis: { title: pdp[0]?.label ? `1D Partial Dependence: ${pdp[0].label}` : "Top Predictor" },
-        yaxis: { title: "Mean Predicted" },
-      }),
+      [{ type: "scatter", mode: "lines+markers", x: pdp.map((p) => p.x), y: pdp.map((p) => p.y_mean), line: { color: "#a855f7", width: 3 }, marker: { size: 6 } }],
+      baseLayout({ margin: { l: 68, r: 24, t: 16, b: 52 }, xaxis: axTitle(pdp[0]?.label ? `1D Partial Dependence: ${pdp[0].label}` : "Top Predictor"), yaxis: axTitle("Mean Predicted Outcome") }),
       PLOT_CFG
     );
   }
 
-  // 5. Horizon Action Playbook Cards
   const clsMap = { "0–1 yr Immediate": "imm", "1–2 yr Near-Term": "near", "5–10 yr Structural": "long" };
   $("fc-playbook").innerHTML = data.actions
     .map(
@@ -671,6 +731,12 @@ async function loadForecast() {
   state.loadedTabs.add("forecast");
 }
 
+function syncCountySelectionQuiet(fips) {
+  state.selectedFips = fips;
+  const sel = $("county-select");
+  if ([...sel.options].some((o) => o.value === fips)) sel.value = fips;
+}
+
 // ---------------------------------------------------------------------------
 // Tab 3: Uncertainty
 // ---------------------------------------------------------------------------
@@ -679,10 +745,10 @@ async function loadUncertainty() {
   const data = await fetchJson(url);
   const s = data.summary;
   renderKpis("unc-kpis", [
-    { label: "Median Rank IQR", value: s.median_rank_iqr.toFixed(1), sub: `Across ${s.n_counties.toLocaleString()} counties` },
-    { label: "Mean Top-10% MCSE", value: s.mean_mc_se_top10pct.toFixed(4), sub: `Max: ${s.max_mc_se_top10pct.toFixed(4)}`, accent: "violet" },
-    { label: "Smoke vs Full Diff", value: s.convergence_mean_abs_diff.toFixed(4), sub: "Mean absolute freq drift", accent: "amber" },
-    { label: "High-Confidence Core", value: s.high_conf_core.toLocaleString(), sub: `Selected >=80% at K=${s.budget_k}`, accent: "emerald" },
+    { label: "Median Rank IQR", value: s.median_rank_iqr.toFixed(1), sub: `Across ${s.n_counties.toLocaleString()} counties`, tip: "Median interquartile range of simulated county ranks across Monte Carlo draws." },
+    { label: "Mean Top-10% MCSE", value: s.mean_mc_se_top10pct.toFixed(4), sub: `Max: ${s.max_mc_se_top10pct.toFixed(4)}`, accent: "violet", tip: "Average Monte Carlo Standard Error on Top-10% selection probabilities (lower = well-converged simulation)." },
+    { label: "Smoke vs Full Diff", value: s.convergence_mean_abs_diff.toFixed(4), sub: "Mean absolute freq drift", accent: "amber", tip: "Stability difference between subset draws and full draws." },
+    { label: "High-Confidence Core", value: s.high_conf_core.toLocaleString(), sub: `Selected >=80% at K=${s.budget_k}`, accent: "emerald", tip: "Counties appearing inside the Top-K priority set in at least 80% of all noisy draws." },
   ]);
 
   const cat = data.caterpillar;
@@ -695,32 +761,18 @@ async function loadUncertainty() {
         mode: "markers",
         x: cat.map((r) => r.rank_median),
         y: cat.map((r) => `${r.county}, ${r.state}`),
-        error_x: {
-          type: "data",
-          symmetric: false,
-          array: cat.map((r) => Math.max(0, r.rank_ci_high - r.rank_median)),
-          arrayminus: cat.map((r) => Math.max(0, r.rank_median - r.rank_ci_low)),
-          color: "rgba(148,163,184,0.48)",
-        },
+        error_x: { type: "data", symmetric: false, array: cat.map((r) => Math.max(0, r.rank_ci_high - r.rank_median)), arrayminus: cat.map((r) => Math.max(0, r.rank_median - r.rank_ci_low)), color: "rgba(148,163,184,0.48)" },
         marker: { size: 9, color: cat.map((r) => r[fc]), colorscale: EMERALD_SCALE, showscale: true, colorbar: { title: "Freq", thickness: 11 } },
       },
     ],
-    baseLayout({ margin: { l: 145, r: 24, t: 18, b: 48 }, xaxis: { title: "Simulated Rank (1 = Highest Burden, 95% CI)" } }),
+    baseLayout({ margin: { l: 150, r: 24, t: 18, b: 54 }, xaxis: axTitle("Simulated Rank (1 = Highest Burden, 95% Interval)"), yaxis: axTitle("County") }),
     PLOT_CFG
   );
 
   await Plotly.react(
     "chart-unc-drivers",
-    [
-      {
-        type: "bar",
-        orientation: "h",
-        x: data.drivers.map((d) => d.counties),
-        y: data.drivers.map((d) => d.driver),
-        marker: { color: ["#38bdf8", "#a855f7", "#f59e0b", "#10b981", "#f43f5e"] },
-      },
-    ],
-    baseLayout({ margin: { l: 172, r: 24, t: 14, b: 42 }, xaxis: { title: "Counties" }, yaxis: { ticksuffix: "  " } }),
+    [{ type: "bar", orientation: "h", x: data.drivers.map((d) => d.counties), y: data.drivers.map((d) => d.driver), marker: { color: ["#38bdf8", "#a855f7", "#f59e0b", "#10b981", "#f43f5e"] } }],
+    baseLayout({ margin: { l: 175, r: 24, t: 14, b: 48 }, xaxis: axTitle("Number of Counties"), yaxis: { ticksuffix: "  ", ...axTitle("") } }),
     PLOT_CFG
   );
 
@@ -730,18 +782,10 @@ async function loadUncertainty() {
   await Plotly.react(
     "chart-unc-eb",
     [
-      {
-        type: "scatter",
-        mode: "markers",
-        x: eb.map((r) => r.raw),
-        y: eb.map((r) => r.eb_mean),
-        text: eb.map((r) => `${r.county}, ${r.state}`),
-        marker: { size: 6, color: eb.map((r) => r.se), colorscale: AURORA_SCALE, opacity: 0.8 },
-        showlegend: false,
-      },
+      { type: "scatter", mode: "markers", x: eb.map((r) => r.raw), y: eb.map((r) => r.eb_mean), text: eb.map((r) => `${r.county}, ${r.state}`), marker: { size: 6, color: eb.map((r) => r.se), colorscale: AURORA_SCALE, opacity: 0.8 }, showlegend: false },
       { type: "scatter", mode: "lines", x: [lo, hi], y: [lo, hi], line: { dash: "dash", color: "#94a3b8" }, showlegend: false },
     ],
-    baseLayout({ margin: { l: 52, r: 20, t: 14, b: 44 }, xaxis: { title: "Raw Uninsured (%)" }, yaxis: { title: "EB Shrunk (%)" } }),
+    baseLayout({ margin: { l: 58, r: 20, t: 14, b: 50 }, xaxis: axTitle("Raw PLACES Uninsured (%)"), yaxis: axTitle("Empirical-Bayes Shrunk (%)") }),
     PLOT_CFG
   );
   state.loadedTabs.add("uncertainty");
@@ -750,46 +794,39 @@ async function loadUncertainty() {
 // ---------------------------------------------------------------------------
 // Tab 4: Spatial 2SFCA
 // ---------------------------------------------------------------------------
+async function renderSpatialMap(forceReset = false) {
+  const data = state.spatialData;
+  if (!data) return;
+  const geo = await ensureGeojson();
+  const plotFn = forceReset ? Plotly.newPlot : Plotly.react;
+  await plotFn(
+    "chart-sp-map",
+    [{ type: "choropleth", geojson: geo, locations: data.map.county_fips, z: data.map.spatial_access_pcp_per_10k, text: data.map.county.map((c, i) => `${c}, ${data.map.state[i]}`), colorscale: AURORA_SCALE.slice().reverse(), marker: { line: { color: "rgba(15,23,42,0.7)", width: 0.25 } }, colorbar: { title: { text: "PCP/10k" }, thickness: 12 } }],
+    baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: false, geo: { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" } } }),
+    MAP_PLOT_CFG
+  );
+}
+
 async function loadSpatial() {
   const bs = $("sp-state").value || "IL";
   const url = `/api/spatial?catchment_km=${$("sp-catch").value}&decay=${$("sp-decay").value}&sigma=${$("sp-sigma").value}&border_state=${bs}`;
   const data = await fetchJson(url);
+  state.spatialData = data;
 
   if ($("sp-state").options.length <= 1 && data.conus_states.length) {
     $("sp-state").innerHTML = data.conus_states.map((s) => `<option value="${esc(s)}" ${s === bs ? "selected" : ""}>${esc(s)}</option>`).join("");
   }
 
-  $("sp-supply-note").textContent = `Workforce source: ${data.supply_source}`;
+  $("sp-supply-note").textContent = `Workforce source: ${data.supply_source} · Scroll zoom disabled; click Reset View to restore CONUS framing.`;
   $("sp-bar-title").textContent = `${data.kpis.border_state} Border Truncation — Top 15 Shifted`;
   renderKpis("sp-kpis", [
-    { label: `${data.kpis.border_state} Counties`, value: data.kpis.n_counties.toLocaleString(), sub: "CONUS centroid model" },
-    { label: "Affected > 1%", value: data.kpis.affected_gt1pct.toLocaleString(), sub: "Cross-border provider gain", accent: "violet" },
-    { label: "Median |% Change|", value: `${data.kpis.median_abs_chg.toFixed(2)}%`, sub: "Within-state vs open border", accent: "amber" },
-    { label: "Max |% Change|", value: `${data.kpis.max_abs_chg.toFixed(1)}%`, sub: "Peak boundary distortion", accent: "crimson" },
+    { label: `${data.kpis.border_state} Counties`, value: data.kpis.n_counties.toLocaleString(), sub: "CONUS centroid model", tip: "Counties inside the selected border-effect state." },
+    { label: "Affected > 1%", value: data.kpis.affected_gt1pct.toLocaleString(), sub: "Cross-border provider gain", accent: "violet", tip: "Counties whose effective primary-care supply shifts >1% when state-line truncation is removed." },
+    { label: "Median |% Change|", value: `${data.kpis.median_abs_chg.toFixed(2)}%`, sub: "Within-state vs open border", accent: "amber", tip: "Median magnitude of administrative boundary distortion across counties in this state." },
+    { label: "Max |% Change|", value: `${data.kpis.max_abs_chg.toFixed(1)}%`, sub: "Peak boundary distortion", accent: "crimson", tip: "Peak percentage change observed near the state border." },
   ]);
 
-  const geo = await ensureGeojson();
-  await Plotly.react(
-    "chart-sp-map",
-    [
-      {
-        type: "choropleth",
-        geojson: geo,
-        locations: data.map.county_fips,
-        z: data.map.spatial_access_pcp_per_10k,
-        text: data.map.county.map((c, i) => `${c}, ${data.map.state[i]}`),
-        colorscale: AURORA_SCALE.slice().reverse(),
-        marker: { line: { color: "rgba(15,23,42,0.7)", width: 0.25 } },
-        colorbar: { title: { text: "PCP/10k" }, thickness: 12 },
-      },
-    ],
-    baseLayout({
-      margin: { l: 8, r: 8, t: 8, b: 8 },
-      extra: { geo: { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" } },
-    }),
-    PLOT_CFG
-  );
-
+  await renderSpatialMap(false);
   const b15 = data.border_top15;
   await Plotly.react(
     "chart-sp-border",
@@ -797,7 +834,7 @@ async function loadSpatial() {
       { type: "bar", orientation: "h", name: "Within-State Only", y: b15.map((r) => r.county), x: b15.map((r) => r.access_within_10k), marker: { color: "#f97316" } },
       { type: "bar", orientation: "h", name: "Cross-Border Included", y: b15.map((r) => r.county), x: b15.map((r) => r.access_cross_10k), marker: { color: "#10b981" } },
     ],
-    baseLayout({ margin: { l: 120, r: 20, t: 18, b: 68 }, legendBottom: true, xaxis: { title: "Effective PCPs per 10k" }, extra: { barmode: "group" } }),
+    baseLayout({ margin: { l: 120, r: 20, t: 18, b: 78 }, legendBottom: true, xaxis: axTitle("Effective PCPs per 10,000 Residents"), yaxis: { ticksuffix: "  ", ...axTitle("County") }, extra: { barmode: "group" } }),
     PLOT_CFG
   );
   state.loadedTabs.add("spatial");
@@ -806,6 +843,29 @@ async function loadSpatial() {
 // ---------------------------------------------------------------------------
 // Tab 5: Allocation
 // ---------------------------------------------------------------------------
+async function renderAllocationMap(forceReset = false) {
+  const data = state.allocData;
+  if (!data) return;
+  const geo = await ensureGeojson();
+  const sm = data.selected_map;
+  const plotFn = forceReset ? Plotly.newPlot : Plotly.react;
+  await plotFn(
+    "chart-al-map",
+    [{ type: "choropleth", geojson: geo, locations: sm.county_fips, z: sm.access_burden_score_raw, text: sm.county.map((c, i) => `${c}, ${sm.state[i]}`), colorscale: AURORA_SCALE, marker: { line: { color: "#03050a", width: 0.4 } }, colorbar: { title: { text: "Need" }, thickness: 11 } }],
+    baseLayout({
+      margin: { l: 8, r: 8, t: 8, b: 8 },
+      extra: {
+        dragmode: false,
+        geo:
+          state.scope === "ALL"
+            ? { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" }
+            : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" },
+      },
+    }),
+    MAP_PLOT_CFG
+  );
+}
+
 async function loadAllocation() {
   const url = `/api/allocation?state=${state.scope}&budget=${$("al-budget").value}&cost_mode=${$("al-cost").value}&lam=${$("al-lam").value}&floor_pct=${$("al-floor").value}`;
   const data = await fetchJson(url);
@@ -841,37 +901,11 @@ async function loadAllocation() {
       marker: { size: Math.max(12, Math.min(28, m.selected / 3)), color: colors[i % colors.length] },
       hovertemplate: `<b>${m.method}</b><br>Uncertainty: %{x:.2f}<br>Need Sum: %{y:.1f}<br>Selected: ${m.selected}<extra></extra>`,
     })),
-    baseLayout({ margin: { l: 58, r: 24, t: 18, b: 68 }, legendBottom: true, xaxis: { title: "Mean Uncertainty Proxy" }, yaxis: { title: "Captured Need Sum" } }),
+    baseLayout({ margin: { l: 64, r: 24, t: 18, b: 78 }, legendBottom: true, xaxis: axTitle("Mean Uncertainty Proxy (Lower = More Certain)"), yaxis: axTitle("Captured Need Score Sum") }),
     PLOT_CFG
   );
 
-  const geo = await ensureGeojson();
-  const sm = data.selected_map;
-  await Plotly.react(
-    "chart-al-map",
-    [
-      {
-        type: "choropleth",
-        geojson: geo,
-        locations: sm.county_fips,
-        z: sm.access_burden_score_raw,
-        text: sm.county.map((c, i) => `${c}, ${sm.state[i]}`),
-        colorscale: AURORA_SCALE,
-        marker: { line: { color: "#03050a", width: 0.4 } },
-        colorbar: { title: { text: "Need" }, thickness: 11 },
-      },
-    ],
-    baseLayout({
-      margin: { l: 8, r: 8, t: 8, b: 8 },
-      extra: {
-        geo:
-          state.scope === "ALL"
-            ? { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" }
-            : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" },
-      },
-    }),
-    PLOT_CFG
-  );
+  await renderAllocationMap(false);
   state.loadedTabs.add("allocation");
 }
 
@@ -883,16 +917,16 @@ async function renderLabOutput(data, label) {
   const k = data.kpis;
   const m = data.model_metrics;
   renderKpis("lab-kpis", [
-    { label: "Residents", value: k.n_residents.toLocaleString(), sub: k.source_label },
-    { label: "Preventive Uptake", value: `${(k.preventive_uptake * 100).toFixed(1)}%`, sub: `Median travel ${k.median_travel_min.toFixed(0)}m`, accent: "emerald" },
-    { label: "Hold-Out ROC-AUC", value: m.roc_auc.toFixed(3), sub: `ECE ${m.ece.toFixed(4)} (slope ${m.slope.toFixed(2)})`, accent: "violet" },
-    { label: "Severe Shortage Areas", value: `${k.severe_shortage_areas} / ${k.n_areas}`, sub: `Top-10% Prec ${(m.precision_at_top_decile * 100).toFixed(1)}%`, accent: "crimson" },
+    { label: "Residents", value: k.n_residents.toLocaleString(), sub: k.source_label, tip: "Number of individual resident records evaluated locally." },
+    { label: "Preventive Uptake", value: `${(k.preventive_uptake * 100).toFixed(1)}%`, sub: `Median travel ${k.median_travel_min.toFixed(0)}m`, accent: "emerald", tip: "Share of residents receiving preventive care and median travel time in minutes." },
+    { label: "Hold-Out ROC-AUC", value: m.roc_auc.toFixed(3), sub: `ECE ${m.ece.toFixed(4)} (slope ${m.slope.toFixed(2)})`, accent: "violet", tip: "Discrimination and calibration error (ECE) on the held-out test split." },
+    { label: "Severe Shortage Areas", value: `${k.severe_shortage_areas} / ${k.n_areas}`, sub: `Top-10% Prec ${(m.precision_at_top_decile * 100).toFixed(1)}%`, accent: "crimson", tip: "Small areas scoring above 65/100 shortage threshold and top-decile risk targeting precision." },
   ]);
 
   await Plotly.react(
     "chart-lab-hist",
     [{ type: "bar", x: data.travel_histogram.map((b) => b.x), y: data.travel_histogram.map((b) => b.count), marker: { color: "#38bdf8" } }],
-    baseLayout({ margin: { l: 48, r: 16, t: 18, b: 44 }, xaxis: { title: "Travel Minutes" }, yaxis: { title: "Residents" } }),
+    baseLayout({ margin: { l: 56, r: 16, t: 18, b: 50 }, xaxis: axTitle("Travel Time to Provider (Minutes)"), yaxis: axTitle("Residents") }),
     PLOT_CFG
   );
 
@@ -904,29 +938,19 @@ async function renderLabOutput(data, label) {
       { type: "scatter", mode: "lines", x: [0, mx], y: [0, mx], line: { dash: "dash", color: "#94a3b8" }, name: "Perfect" },
       { type: "scatter", mode: "lines+markers", x: cal.map((c) => c.mean_predicted), y: cal.map((c) => c.observed_rate), line: { color: "#10b981", width: 2.8 }, name: "Model Deciles" },
     ],
-    baseLayout({ margin: { l: 50, r: 16, t: 18, b: 62 }, legendBottom: true, xaxis: { title: "Predicted Risk" }, yaxis: { title: "Observed Rate" } }),
+    baseLayout({ margin: { l: 58, r: 16, t: 18, b: 74 }, legendBottom: true, xaxis: axTitle("Predicted Missed-Care Probability"), yaxis: axTitle("Observed Missed-Care Rate") }),
     PLOT_CFG
   );
 
   const fairRows = data.fairness.insurance || data.fairness.sex || [];
-  renderTable(
-    "lab-fairness-table",
-    Object.keys(fairRows[0] || { group: "" }).map((col) => ({ key: col, label: col })),
-    fairRows
-  );
+  renderTable("lab-fairness-table", Object.keys(fairRows[0] || { group: "" }).map((col) => ({ key: col, label: col })), fairRows);
 }
 
 async function runLabSynthetic() {
   const data = await fetchJson("/api/lab/synthetic", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      n_residents: 4000,
-      seed: 42,
-      model_type: $("lab-model").value,
-      class_weight: $("lab-cw").value,
-      calibrate: $("lab-cal").value,
-    }),
+    body: JSON.stringify({ n_residents: 4000, seed: 42, model_type: $("lab-model").value, class_weight: $("lab-cw").value, calibrate: $("lab-cal").value }),
   });
   await renderLabOutput(data, "Seeded Synthetic Teaching Benchmark (4,000 residents)");
   state.loadedTabs.add("lab");
@@ -956,6 +980,7 @@ async function switchTab(tabId) {
 
 function wireEvents() {
   document.querySelectorAll(".nav-pill").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+  $("btn-open-glossary").addEventListener("click", () => switchTab("methods"));
 
   $("global-scope").addEventListener("change", () => {
     state.scope = $("global-scope").value;
@@ -963,9 +988,9 @@ function wireEvents() {
     switchTab(state.tab);
   });
 
-  document.querySelectorAll(".seg-btn").forEach((btn) =>
+  document.querySelectorAll(".global-controls .seg-btn").forEach((btn) =>
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".global-controls .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
       state.mode = btn.dataset.mode;
       state.loadedTabs.clear();
       switchTab(state.tab);
@@ -981,16 +1006,17 @@ function wireEvents() {
 
   $("exp-map-layer").addEventListener("change", () => {
     state.mapLayer = $("exp-map-layer").value;
-    renderExplorerMap();
+    renderExplorerMap(false);
   });
 
-  $("county-search").addEventListener("change", () => {
-    const m = $("county-search").value.match(/\((\d{5})\)\s*$/);
-    if (m) {
-      state.selectedFips = m[1];
-      loadCountySpotlight(m[1]);
-      if (state.tab === "forecast") loadForecast();
-    }
+  $("btn-reset-exp-map").addEventListener("click", () => renderExplorerMap(true));
+  $("btn-reset-sp-map").addEventListener("click", () => renderSpatialMap(true));
+  $("btn-reset-al-map").addEventListener("click", () => renderAllocationMap(true));
+
+  $("county-filter").addEventListener("input", () => populateCountySelect($("county-filter").value));
+  $("county-select").addEventListener("change", () => {
+    const val = $("county-select").value;
+    if (val) syncSelectedCounty(val);
   });
 
   $("btn-jump-forecast").addEventListener("click", () => {
@@ -1005,7 +1031,6 @@ function wireEvents() {
     downloadBlob(csv, `accesskit_ranked_${state.scope.toLowerCase()}.csv`, "text/csv");
   });
 
-  // Forecast controls
   let fcTimer = null;
   const syncFc = () => {
     $("val-damping").textContent = Number($("fc-damping").value).toFixed(2);
@@ -1016,9 +1041,18 @@ function wireEvents() {
     clearTimeout(fcTimer);
     fcTimer = setTimeout(loadForecast, 180);
   };
-  ["fc-damping", "fc-dunins", "fc-dtrpt", "fc-dfood", "fc-hpsared", "fc-outcome"].forEach((id) =>
-    $(id).addEventListener("input", syncFc)
-  );
+  ["fc-damping", "fc-dunins", "fc-dtrpt", "fc-dfood", "fc-hpsared", "fc-outcome"].forEach((id) => {
+    $(id).addEventListener("input", syncFc);
+    $(id).addEventListener("change", syncFc);
+  });
+
+  $("btn-reset-levers").addEventListener("click", () => {
+    $("fc-dunins").value = "0";
+    $("fc-dtrpt").value = "0";
+    $("fc-dfood").value = "0";
+    $("fc-hpsared").value = "0";
+    syncFc();
+  });
 
   $("btn-dl-brief").addEventListener("click", () => {
     if (state.forecastData) downloadBlob(state.forecastData.brief_md, `accesskit_brief_${state.forecastData.focus.county_fips}.md`, "text/markdown");
@@ -1027,9 +1061,7 @@ function wireEvents() {
     if (state.forecastData) downloadBlob(state.forecastData.forecasts_csv, `accesskit_forecasts_${state.scope.toLowerCase()}.csv`, "text/csv");
   });
 
-  // Uncertainty, Spatial, Allocation controls
   ["unc-nsim", "unc-corr", "unc-weight"].forEach((id) => $(id).addEventListener("change", loadUncertainty));
-
   ["sp-catch", "sp-decay", "sp-sigma", "sp-state"].forEach((id) =>
     $(id).addEventListener("input", () => {
       $("val-sp-catch").textContent = `${$("sp-catch").value} km`;
@@ -1037,7 +1069,6 @@ function wireEvents() {
       loadSpatial();
     })
   );
-
   ["al-budget", "al-cost", "al-lam", "al-floor"].forEach((id) =>
     $(id).addEventListener("input", () => {
       $("val-al-budget").textContent = $("al-budget").value;
@@ -1050,7 +1081,6 @@ function wireEvents() {
     if (state.allocData?.selected_csv) downloadBlob(state.allocData.selected_csv, "accesskit_robust_milp.csv", "text/csv");
   });
 
-  // Custom CSV Lab
   $("btn-run-synthetic").addEventListener("click", runLabSynthetic);
   $("lab-upload-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -1076,9 +1106,20 @@ function wireEvents() {
       $("lab-status").textContent = err.message;
     }
   });
+
+  // Glossary Search & Category Filter
+  $("glossary-search").addEventListener("input", renderGlossary);
+  document.querySelectorAll("#glossary-cats .seg-btn").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#glossary-cats .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      state.glossaryCat = btn.dataset.cat;
+      renderGlossary();
+    })
+  );
 }
 
 (async () => {
+  initTooltipEngine();
   wireEvents();
   await initBootstrap();
   await loadExplorer();

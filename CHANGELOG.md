@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.2 — 2026-12-17
+- Standalone web observatory UX improvements (`accesskit.server` static UI):
+  disabled accidental scroll-wheel zoom on Plotly county choropleths and added
+  explicit **Reset View** buttons across Explorer, Spatial 2SFCA, and Allocation
+  maps; added a synced searchable dropdown **County Picker**; restored crisp
+  X/Y axis labels across all charts and contextual explanations on single-state
+  Access Burden Distribution histograms; added a delayed hover-explanation
+  engine with a **Hints: ON/OFF** toggle; built a searchable 20-term **Guide &
+  Glossary** tab; removed the top-left SVG emblem; and added clear author /
+  MIT / PyPI package attribution.
+
 ## 0.4.1 — 2026-12-16
 - One-click multi-agency federal data loaders (`accesskit.public_data`):
   added `fetch_places_panel` (6-wave CDC PLACES longitudinal panel, 2020–2025),

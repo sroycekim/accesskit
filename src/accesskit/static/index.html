@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>accesskit — Spatial &amp; Trajectory Healthcare Intelligence</title>
+  <title>accesskit-health — Healthcare Access, Forecasting &amp; Equity Observatory</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -17,49 +17,61 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-cluster">
-        <div class="brand-emblem" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
-            <rect x="1.5" y="1.5" width="25" height="25" rx="7" stroke="url(#akGrad)" stroke-width="2" />
-            <path d="M6 15.5H10.2L12.6 9.5L15.4 18.8L17.8 13.5H22" stroke="#38bdf8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-            <defs>
-              <linearGradient id="akGrad" x1="0" y1="0" x2="28" y2="28">
-                <stop stop-color="#38bdf8" />
-                <stop offset="1" stop-color="#a855f7" />
-              </linearGradient>
-            </defs>
-          </svg>
-        </div>
         <div>
           <div class="brand-row">
-            <span class="brand-name">accesskit</span>
-            <span class="version-pill" id="version-badge">v0.4.0</span>
+            <span class="brand-name">accesskit-health</span>
+            <span class="version-pill" id="version-badge">v0.4.2</span>
           </div>
-          <div class="brand-tagline">Healthcare Access &amp; Trajectory Observatory</div>
+          <div class="brand-tagline">Open-Source U.S. Healthcare Access, Forecasting &amp; Equity Observatory</div>
         </div>
       </div>
 
       <nav class="nav-pills" role="tablist" aria-label="Analytical Workspaces">
-        <button class="nav-pill active" data-tab="explore">Explorer</button>
-        <button class="nav-pill" data-tab="forecast">Forecast &amp; XAI</button>
-        <button class="nav-pill" data-tab="uncertainty">Uncertainty</button>
-        <button class="nav-pill" data-tab="spatial">Spatial 2SFCA</button>
-        <button class="nav-pill" data-tab="allocation">Allocation</button>
-        <button class="nav-pill" data-tab="lab">CSV &amp; Risk Lab</button>
-        <button class="nav-pill" data-tab="methods">Data &amp; Methods</button>
+        <button class="nav-pill active" data-tab="explore"
+          data-tip-title="Explorer"
+          data-tip="National &amp; state county map, population-weighted treemap or score histogram, 360° county fingerprint, and Strict vs. Legacy audit.">Explorer</button>
+        <button class="nav-pill" data-tab="forecast"
+          data-tip-title="Forecast &amp; XAI"
+          data-tip="1-, 2-, 5-, and 10-year damped Empirical-Bayes projections, counterfactual policy simulator, exact additive score breakdown, clinical outcome XAI, and action playbook.">Forecast &amp; XAI</button>
+        <button class="nav-pill" data-tab="uncertainty"
+          data-tip-title="Uncertainty Audit"
+          data-tip="Monte Carlo simulation (CI sampling error + weights) showing how much county Top-K rankings fluctuate due to small-area survey variance.">Uncertainty</button>
+        <button class="nav-pill" data-tab="spatial"
+          data-tip-title="Spatial 2SFCA"
+          data-tip="Enhanced Two-Step Floating Catchment Area (E2SFCA) primary-care accessibility and administrative state-border truncation diagnostics.">Spatial 2SFCA</button>
+        <button class="nav-pill" data-tab="allocation"
+          data-tip-title="Budget Allocation"
+          data-tip="Compare Greedy, Cost-Benefit, Exact MILP, and Uncertainty-Penalized Robust MILP outreach budgets under rural/small-county equity constraints.">Allocation</button>
+        <button class="nav-pill" data-tab="lab"
+          data-tip-title="CSV &amp; Risk Lab"
+          data-tip="Upload your own residents/areas/providers CSVs locally (or run a seeded synthetic benchmark) with calibrated risk modeling and subgroup fairness audits.">CSV &amp; Risk Lab</button>
+        <button class="nav-pill" data-tab="methods"
+          data-tip-title="Guide &amp; Glossary"
+          data-tip="Plain-English onboarding guide, searchable 24-term glossary, integrated federal data ledger, mathematical formulas, and authorship details.">Guide &amp; Glossary</button>
       </nav>
 
       <div class="global-controls">
-        <label class="ctrl-chip">
+        <label class="ctrl-chip"
+          data-tip-title="Geography Scope"
+          data-tip="Switch between National (all 2,956 counties ranked against the U.S.) and Within-State (counties ranked only against peers inside one state).">
           <span class="ctrl-lbl">Scope</span>
           <select id="global-scope" class="glass-select">
             <option value="ALL">National (All)</option>
           </select>
         </label>
+
         <div class="segmented" role="group" aria-label="Scoring Engine">
-          <button class="seg-btn active" data-mode="strict">Strict v0.4</button>
-          <button class="seg-btn" data-mode="legacy">Legacy v0.3</button>
+          <button class="seg-btn active" data-mode="strict"
+            data-tip-title="Strict v0.4 Engine"
+            data-tip="Deterministic audit engine: ranks on unrounded floating-point scores, breaks ties deterministically by FIPS, keeps missing HRSA scores as NaN (not 0), and fixes population denominator bugs.">Strict v0.4</button>
+          <button class="seg-btn" data-mode="legacy"
+            data-tip-title="Legacy v0.3 Engine"
+            data-tip="Baseline reproduction mode: preserves pre-rounded 1-decimal scores, input-order tie breaking, and zero-coerced missing HRSA scores so you can audit exact rank shifts vs. v0.4.">Legacy v0.3</button>
         </div>
-        <label class="ctrl-chip">
+
+        <label class="ctrl-chip"
+          data-tip-title="Priority Screening Budget (Top-K)"
+          data-tip="Number of highest-burden counties highlighted as Top-K priority targets across Explorer cutoff lines, Uncertainty inclusion frequencies, and Allocation benchmarks.">
           <span class="ctrl-lbl">Top-K</span>
           <select id="global-budget-k" class="glass-select">
             <option value="50">50</option>
@@ -67,7 +79,14 @@
             <option value="250">250</option>
           </select>
         </label>
-        <span class="live-status" id="fusion-badge">
+
+        <button id="toggle-hints" class="hints-btn active" type="button" aria-pressed="true"
+          data-tip-title="Hover Explanations"
+          data-tip="Toggle these delayed hover explanation popups ON or OFF across all controls, metrics, and charts.">Hints: ON</button>
+
+        <span class="live-status" id="fusion-badge"
+          data-tip-title="Live Federal Data Fusion"
+          data-tip="Running locally with five fused keyless federal sources: CDC PLACES 2025, PLACES 2020–2025 6-wave panel, HRSA PC/MH/DH HPSA, HRSA MUA/P, and CHR&amp;R 2024–2025.">
           <span class="pulse-dot"></span>
           <span>FUSION LIVE</span>
         </span>
@@ -76,14 +95,25 @@
   </header>
 
   <main class="shell">
+    <section class="intro-banner">
+      <div class="intro-text">
+        <strong>What this observatory does:</strong> Automatically fuses five keyless U.S. federal datasets (CDC PLACES, HRSA HPSAs &amp; MUA/P, and County Health Rankings) to screen healthcare access barriers across <strong>2,956+ U.S. counties</strong>, quantify ranking uncertainty and cross-border gaps, project <strong>1–10 year trajectories</strong> with explainable drivers, and test equity-constrained budgets — running <strong>100% locally</strong> with zero data uploaded.
+      </div>
+      <div class="intro-actions">
+        <button id="btn-open-glossary" class="btn-subtle" type="button">Guide &amp; Glossary →</button>
+      </div>
+    </section>
+
     <section class="telemetry-strip" id="fusion-strip">
       <div class="strip-pills" id="fusion-pills">
         <span class="mono-pill accent">Loading federal data lake...</span>
       </div>
-      <div class="county-jump">
-        <span class="ctrl-lbl">Spotlight County</span>
-        <input id="county-search" type="search" class="glass-input" list="county-datalist" placeholder="Search county, state, or FIPS..." autocomplete="off" />
-        <datalist id="county-datalist"></datalist>
+      <div class="county-picker"
+        data-tip-title="County Selector"
+        data-tip="Filter by typing a county, state, or 5-digit FIPS, or open the dropdown list sorted from highest to lowest Access Burden Score. Updates Explorer 360° Radar and Forecast &amp; XAI.">
+        <span class="ctrl-lbl">County</span>
+        <input id="county-filter" type="search" class="glass-input" placeholder="Filter county or FIPS..." autocomplete="off" />
+        <select id="county-select" class="glass-select county-select" aria-label="Select County"></select>
       </div>
     </section>
 
@@ -96,10 +126,12 @@
           <div class="card-head">
             <div>
               <h2>Geographic Access Burden &amp; Shortage Atlas</h2>
-              <p class="card-sub">Click any county polygon to sync the 360° fingerprint and forecasting trajectory.</p>
+              <p class="card-sub">Scroll wheel zoom is disabled for smooth page scrolling. Click any county to inspect, or click Reset View to restore framing.</p>
             </div>
             <div class="card-actions">
-              <select id="exp-map-layer" class="glass-select">
+              <select id="exp-map-layer" class="glass-select"
+                data-tip-title="Geographic Map Layer"
+                data-tip="Choose which multi-agency metric colors the county map: Composite Burden (0–100), HRSA Tri-Discipline Shortage Index, Medicare Preventable Hospitalizations, Broadband Deficit, or individual PLACES indicators.">
                 <option value="access_burden_score">Composite Access Burden (0–100)</option>
                 <option value="compound_shortage_index">HRSA Tri-Discipline Shortage Index</option>
                 <option value="preventable_hosp">CHR&amp;R Preventable Hospital Stays</option>
@@ -110,6 +142,9 @@
                 <option value="ghlth_pct">Fair / Poor Health (%)</option>
                 <option value="hpsa_per_100k">PC HPSA Designations / 100k</option>
               </select>
+              <button id="btn-reset-exp-map" class="btn-subtle" type="button"
+                data-tip-title="Reset Map View"
+                data-tip="Restore the map zoom and pan back to the default National USA or selected State bounds.">Reset View</button>
             </div>
           </div>
           <div id="chart-exp-map" class="plot-box tall"></div>
@@ -119,7 +154,7 @@
           <div class="card-head">
             <div>
               <h2 id="exp-right-title">State Burden &amp; Population Landscape</h2>
-              <p class="card-sub">Tile area = population; color = population-weighted screening burden.</p>
+              <p class="card-sub" id="exp-right-sub">Tile area = population; color = population-weighted screening burden across states.</p>
             </div>
           </div>
           <div id="chart-exp-treemap" class="plot-box tall"></div>
@@ -131,9 +166,11 @@
           <div class="card-head">
             <div>
               <h2 id="radar-county-title">County 360° Percentile Fingerprint</h2>
-              <p class="card-sub">County burden percentiles across 8 federal indicators vs. scope median.</p>
+              <p class="card-sub">County burden percentiles across 8 federal indicators vs. scope median (100 = highest relative burden).</p>
             </div>
-            <button id="btn-jump-forecast" class="btn-glow">Open 1–10Y Forecast →</button>
+            <button id="btn-jump-forecast" class="btn-glow"
+              data-tip-title="Open 1–10Y Forecast"
+              data-tip="Jump to the Forecasting &amp; XAI workspace with this county selected.">Open 1–10Y Forecast →</button>
           </div>
           <div id="chart-exp-radar" class="plot-box med"></div>
         </article>
@@ -142,7 +179,7 @@
           <div class="card-head">
             <div>
               <h2>CDC PLACES 95% CI Profile &amp; HRSA Tri-Discipline Ribbon</h2>
-              <p class="card-sub">Modeled crude rates with asymmetric 95% bounds alongside HRSA PC/MH/DH &amp; MUA readiness.</p>
+              <p class="card-sub">Modeled prevalence rates with 95% confidence bounds alongside HRSA Primary Care, Mental Health, Dental &amp; MUA designations.</p>
             </div>
           </div>
           <div id="chart-exp-ci" class="plot-box short"></div>
@@ -155,7 +192,7 @@
           <div class="card-head">
             <div>
               <h2>Strict v0.4 vs. Legacy v0.3 Audit</h2>
-              <p class="card-sub">Effect of unrounded tie-breaking and explicit HRSA missingness.</p>
+              <p class="card-sub">Measures how many Top-K priorities shift when fixing rounding ties and zero-imputed missing HPSA scores.</p>
             </div>
           </div>
           <div class="audit-stack" id="audit-diff-cards"></div>
@@ -165,7 +202,7 @@
           <div class="card-head">
             <div>
               <h2>Priority Ranked Counties</h2>
-              <p class="card-sub">Top 150 counties in active geography scope (click any row to inspect).</p>
+              <p class="card-sub">Top 150 counties sorted by burden in active scope. Click any row to load its 360° fingerprint and forecast.</p>
             </div>
             <button id="btn-dl-ranked" class="btn-subtle">Export CSV</button>
           </div>
@@ -180,15 +217,20 @@
         <div class="deck-top">
           <div>
             <h2>1 / 2 / 5 / 10-Year Damped Empirical-Bayes Forecasting &amp; Action Workbench</h2>
-            <p class="card-sub">Real 6-wave CDC PLACES longitudinal slopes (2018–2023) shrunk via state Empirical Bayes with widening prediction cones &amp; explainability.</p>
+            <p class="card-sub">6-wave CDC PLACES longitudinal trends (2018–2023) shrunk via state Empirical Bayes with widening uncertainty cones, exact XAI attribution, and readiness-checked interventions.</p>
           </div>
           <div class="deck-downloads">
+            <button id="btn-reset-levers" class="btn-subtle" type="button"
+              data-tip-title="Reset Policy Levers"
+              data-tip="Set all four counterfactual policy sliders to 0 so the green Counterfactual curve overlaps the blue Baseline curve.">Reset Levers (0)</button>
             <button id="btn-dl-brief" class="btn-glow">Download Action Brief (.md)</button>
             <button id="btn-dl-forecasts" class="btn-subtle">Download 1–10Y CSV</button>
           </div>
         </div>
         <div class="slider-grid">
-          <label class="slider-box">
+          <label class="slider-box"
+            data-tip-title="Clinical Outcome Model (CHR&amp;R)"
+            data-tip="Select which external claims/mortality outcome the hold-out HistGradientBoosting XAI model explains: Medicare Preventable Hospital Stays, Life Expectancy, or Premature Death YPLL.">
             <div class="slider-hdr"><span>Outcome XAI Target (CHR&amp;R)</span></div>
             <select id="fc-outcome" class="glass-select full">
               <option value="preventable_hosp">Preventable Hospital Stays (/100k)</option>
@@ -196,23 +238,33 @@
               <option value="premature_death">Premature Death (YPLL / 100k)</option>
             </select>
           </label>
-          <label class="slider-box">
+          <label class="slider-box"
+            data-tip-title="Geometric Trend Damping (φ)"
+            data-tip="Controls how quickly historical trend momentum decays over 1–10 years. Lower φ (0.65) dampens quickly; higher φ (0.95) projects stronger persistence.">
             <div class="slider-hdr"><span>Trend Damping (φ)</span><span class="mono-val" id="val-damping">0.82</span></div>
             <input type="range" id="fc-damping" min="0.65" max="0.95" step="0.01" value="0.82" />
           </label>
-          <label class="slider-box">
+          <label class="slider-box" id="box-dunins"
+            data-tip-title="Uninsured Policy Lever"
+            data-tip="Adjusts the green Counterfactual line: simulates reducing adult uninsured prevalence (ACCESS2) by -0.5 to -8.0 percentage points over 1–5 years.">
             <div class="slider-hdr"><span>Uninsured Policy Shift</span><span class="mono-val" id="val-dunins">-3.0 pp</span></div>
             <input type="range" id="fc-dunins" min="-8" max="0" step="0.5" value="-3.0" />
           </label>
-          <label class="slider-box">
+          <label class="slider-box" id="box-dtrpt"
+            data-tip-title="Transport Barrier Policy Lever"
+            data-tip="Adjusts the green Counterfactual line: simulates reducing transportation barriers (LACKTRPT). Automatically disabled in counties where CDC PLACES 2025 omits optional HRSN modules.">
             <div class="slider-hdr"><span>Transport Barrier Shift</span><span class="mono-val" id="val-dtrpt">-2.0 pp</span></div>
             <input type="range" id="fc-dtrpt" min="-6" max="0" step="0.5" value="-2.0" />
           </label>
-          <label class="slider-box">
+          <label class="slider-box" id="box-dfood"
+            data-tip-title="Food Insecurity Policy Lever"
+            data-tip="Adjusts the green Counterfactual line: simulates closing food-insecurity gaps (FOODINSECU). Automatically disabled in counties where CDC PLACES 2025 omits optional HRSN modules.">
             <div class="slider-hdr"><span>Food Insecurity Shift</span><span class="mono-val" id="val-dfood">-2.0 pp</span></div>
             <input type="range" id="fc-dfood" min="-6" max="0" step="0.5" value="-2.0" />
           </label>
-          <label class="slider-box">
+          <label class="slider-box" id="box-hpsared"
+            data-tip-title="HPSA Workforce Expansion"
+            data-tip="Adjusts the green Counterfactual line: simulates reducing primary-care HPSA shortage density via FQHC staffing, NHSC placements, or tele-hubs.">
             <div class="slider-hdr"><span>HPSA Workforce Relief</span><span class="mono-val" id="val-hpsared">25%</span></div>
             <input type="range" id="fc-hpsared" min="0" max="50" step="5" value="25" />
           </label>
@@ -226,8 +278,11 @@
           <div class="card-head">
             <div>
               <h2 id="fc-fan-title">Multi-Horizon Forecast Fan (2020–2035)</h2>
-              <p class="card-sub">Observed PLACES history (2020–2025) → baseline trajectory w/ 80% &amp; 95% intervals vs. counterfactual policy lever.</p>
+              <p class="card-sub">Historical trend (anchored to 2025) → blue Baseline (damping φ) vs. green Policy Counterfactual (4 policy sliders).</p>
             </div>
+            <span class="mono-pill accent" id="fc-delta-pill"
+              data-tip-title="Baseline vs. Policy Delta (2035)"
+              data-tip="Shows how much the emerald Policy Counterfactual improves the 10-year 2035 Burden Score compared to the blue Baseline forecast.">Policy Δ: —</span>
           </div>
           <div id="chart-fc-fan" class="plot-box med"></div>
         </article>
@@ -236,7 +291,7 @@
           <div class="card-head">
             <div>
               <h2 id="fc-wf-title">Exact Additive Driver Attribution</h2>
-              <p class="card-sub">Zero-residual decomposition relative to scope median benchmark.</p>
+              <p class="card-sub">Decomposes why this county scores above or below the scope median benchmark (residual error &lt; 10⁻⁹).</p>
             </div>
             <span class="mono-pill" id="fc-wf-err">Err 0.0e+0</span>
           </div>
@@ -259,7 +314,7 @@
           <div class="card-head">
             <div>
               <h2 id="fc-xai-title">Hold-Out Clinical Outcome Explainability</h2>
-              <p class="card-sub" id="fc-xai-sub">Gradient-boosted permutation importance on external CHR&amp;R outcome (non-causal).</p>
+              <p class="card-sub" id="fc-xai-sub">Gradient-boosted permutation importance on external CHR&amp;R outcome (predictive association only).</p>
             </div>
           </div>
           <div id="chart-fc-xai" class="plot-box med"></div>
@@ -271,7 +326,7 @@
           <div class="card-head">
             <div>
               <h2>Local Perturbation Drivers &amp; Partial Dependence</h2>
-              <p class="card-sub">How top county predictors shift clinical outcome predictions relative to national medians.</p>
+              <p class="card-sub">Shows how replacing each feature with its median shifts predicted clinical outcome for the selected county.</p>
             </div>
           </div>
           <div id="chart-fc-local" class="plot-box short"></div>
@@ -282,7 +337,7 @@
           <div class="card-head">
             <div>
               <h2>Explainability-Driven Action Playbook</h2>
-              <p class="card-sub">Prioritized interventions triggered by exact burden drivers, HRSA multi-discipline shortages &amp; CHR&amp;R broadband/rural readiness.</p>
+              <p class="card-sub">Prioritized interventions triggered by exact burden drivers, HRSA multi-discipline shortages &amp; CHR&amp;R broadband/rural readiness guardrails.</p>
             </div>
           </div>
           <div id="fc-playbook" class="playbook-stack"></div>
@@ -296,10 +351,12 @@
         <div class="deck-top">
           <div>
             <h2>Monte Carlo Rank Stability &amp; Empirical Bayes Shrinkage</h2>
-            <p class="card-sub">Propagate CDC PLACES 95% CI sampling noise and indicator-weighting perturbations across Top-K cutoffs.</p>
+            <p class="card-sub">Propagates CDC PLACES 95% CI sampling noise and indicator-weighting scenarios across Top-K priority cutoffs.</p>
           </div>
           <div class="inline-ctrls">
-            <label class="ctrl-chip">
+            <label class="ctrl-chip"
+              data-tip-title="Monte Carlo Draws"
+              data-tip="Number of simulated draws used to compute median county rank, 95% rank intervals, and Top-K selection probability.">
               <span class="ctrl-lbl">Draws</span>
               <select id="unc-nsim" class="glass-select">
                 <option value="100" selected>100</option>
@@ -307,14 +364,18 @@
                 <option value="500">500</option>
               </select>
             </label>
-            <label class="ctrl-chip">
+            <label class="ctrl-chip"
+              data-tip-title="Error Correlation Model"
+              data-tip="Independent assumes uncorrelated CI draws across indicators; Empirical Copula models correlated survey noise across PLACES indicators.">
               <span class="ctrl-lbl">Error Model</span>
               <select id="unc-corr" class="glass-select">
                 <option value="independent">Independent</option>
                 <option value="empirical_copula">Empirical Copula</option>
               </select>
             </label>
-            <label class="ctrl-chip">
+            <label class="ctrl-chip"
+              data-tip-title="Weighting Perturbation"
+              data-tip="Equal tests pure CI error; Dirichlet perturbs indicator weights continuously; Leave-One-Out drops one component per draw.">
               <span class="ctrl-lbl">Weights</span>
               <select id="unc-weight" class="glass-select">
                 <option value="equal">Equal</option>
@@ -330,11 +391,21 @@
 
       <div class="bento-grid cols-12">
         <article class="bento-card span-7">
-          <div class="card-head"><h2>Caterpillar 95% Rank Intervals (Top 25 Counties)</h2></div>
+          <div class="card-head">
+            <div>
+              <h2>Caterpillar 95% Rank Intervals (Top 25 Counties)</h2>
+              <p class="card-sub">Dot = median simulated rank (Rank 1 = worst); horizontal whiskers show the 95% rank confidence interval.</p>
+            </div>
+          </div>
           <div id="chart-unc-caterpillar" class="plot-box tall"></div>
         </article>
         <article class="bento-card span-5">
-          <div class="card-head"><h2>Instability Attribution &amp; EB Shrinkage</h2></div>
+          <div class="card-head">
+            <div>
+              <h2>Instability Attribution &amp; EB Shrinkage</h2>
+              <p class="card-sub">Top: dominant variance source per county. Bottom: raw vs. DerSimonian-Laird shrunk uninsured rates.</p>
+            </div>
+          </div>
           <div id="chart-unc-drivers" class="plot-box short"></div>
           <div id="chart-unc-eb" class="plot-box short"></div>
         </article>
@@ -350,11 +421,15 @@
             <p class="card-sub">Two-step floating catchment analysis powered by CHR&amp;R Primary Care Physicians. Geodesic straight-line distance approximation.</p>
           </div>
           <div class="inline-ctrls">
-            <label class="slider-inline">
+            <label class="slider-inline"
+              data-tip-title="Catchment Radius (km)"
+              data-tip="Maximum geodesic catchment radius around each county centroid within which physicians and residents can interact.">
               <span>Catchment <strong id="val-sp-catch">60 km</strong></span>
               <input type="range" id="sp-catch" min="30" max="150" step="10" value="60" />
             </label>
-            <label class="ctrl-chip">
+            <label class="ctrl-chip"
+              data-tip-title="Distance Decay Function"
+              data-tip="Gaussian decays smoothly with sigma; Zones applies stepped catchment weights; Step assigns uniform weight inside the radius.">
               <span class="ctrl-lbl">Decay</span>
               <select id="sp-decay" class="glass-select">
                 <option value="gaussian" selected>Gaussian</option>
@@ -362,11 +437,15 @@
                 <option value="step">Step</option>
               </select>
             </label>
-            <label class="slider-inline">
+            <label class="slider-inline"
+              data-tip-title="Gaussian Decay Sigma (km)"
+              data-tip="Standard deviation controlling how rapidly spatial access weight falls off with distance under Gaussian decay.">
               <span>Sigma <strong id="val-sp-sigma">30 km</strong></span>
               <input type="range" id="sp-sigma" min="15" max="60" step="5" value="30" />
             </label>
-            <label class="ctrl-chip">
+            <label class="ctrl-chip"
+              data-tip-title="Border-Effect State"
+              data-tip="Compare within-state-only vs. cross-border spatial accessibility to expose administrative boundary bias in this state.">
               <span class="ctrl-lbl">Border State</span>
               <select id="sp-state" class="glass-select"><option value="IL">IL</option></select>
             </label>
@@ -383,6 +462,9 @@
               <h2>CONUS Spatial PCP Accessibility (per 10k)</h2>
               <p class="card-sub" id="sp-supply-note">Loading workforce source...</p>
             </div>
+            <button id="btn-reset-sp-map" class="btn-subtle" type="button"
+              data-tip-title="Reset Spatial Map"
+              data-tip="Reset zoom and pan back to the contiguous U.S. view.">Reset View</button>
           </div>
           <div id="chart-sp-map" class="plot-box tall"></div>
         </article>
@@ -390,7 +472,7 @@
           <div class="card-head">
             <div>
               <h2 id="sp-bar-title">Border Effect Distortion (Top 15 Counties)</h2>
-              <p class="card-sub">Within-state truncated vs. cross-border accessible supply.</p>
+              <p class="card-sub">Within-state truncated vs. cross-border accessible PCP supply per 10,000 residents.</p>
             </div>
           </div>
           <div id="chart-sp-border" class="plot-box tall"></div>
@@ -404,25 +486,33 @@
         <div class="deck-top">
           <div>
             <h2>Constrained Budget &amp; Robust Equity Allocation</h2>
-            <p class="card-sub">Benchmark Greedy, Cost-Benefit, Exact MILP, and Uncertainty-Penalized Robust MILP under explicit rural/small-county equity floors.</p>
+            <p class="card-sub">Benchmarks Greedy, Cost-Benefit, Exact MILP, and Uncertainty-Penalized Robust MILP under explicit rural/small-county equity floors.</p>
           </div>
           <div class="inline-ctrls">
-            <label class="slider-inline">
+            <label class="slider-inline"
+              data-tip-title="Stylized Budget (B)"
+              data-tip="Total stylized outreach resource budget units available to allocate across counties.">
               <span>Budget <strong id="val-al-budget">60</strong></span>
               <input type="range" id="al-budget" min="10" max="200" step="5" value="60" />
             </label>
-            <label class="ctrl-chip">
+            <label class="ctrl-chip"
+              data-tip-title="County Cost Model"
+              data-tip="Uniform assigns cost = 1.0 per county; Pop-Scaled increases cost with log10(population) to reflect larger outreach scope.">
               <span class="ctrl-lbl">Cost</span>
               <select id="al-cost" class="glass-select">
                 <option value="pop">Pop-Scaled (log10)</option>
                 <option value="uniform">Uniform (1.0)</option>
               </select>
             </label>
-            <label class="slider-inline">
+            <label class="slider-inline"
+              data-tip-title="Uncertainty Penalty (λ)"
+              data-tip="Risk-aversion weight subtracting λ × uncertainty_proxy from each county's MILP objective so high-confidence targets are favored.">
               <span>Uncertainty λ <strong id="val-al-lam">1.0</strong></span>
               <input type="range" id="al-lam" min="0" max="3" step="0.25" value="1.0" />
             </label>
-            <label class="slider-inline">
+            <label class="slider-inline"
+              data-tip-title="Equity Budget Floor (%)"
+              data-tip="Minimum percentage of spent budget guaranteed to rural (or small-population) counties inside the optimization constraints.">
               <span>Equity Floor <strong id="val-al-floor">0%</strong></span>
               <input type="range" id="al-floor" min="0" max="95" step="5" value="0" />
             </label>
@@ -440,11 +530,24 @@
 
       <div class="bento-grid cols-12">
         <article class="bento-card span-5">
-          <div class="card-head"><h2>Need Captured vs. Mean Uncertainty Frontier</h2></div>
+          <div class="card-head">
+            <div>
+              <h2>Need Captured vs. Mean Uncertainty Frontier</h2>
+              <p class="card-sub">Ideal methods appear toward the top-left (higher total need captured with lower measurement uncertainty).</p>
+            </div>
+          </div>
           <div id="chart-al-tradeoff" class="plot-box med"></div>
         </article>
         <article class="bento-card span-7">
-          <div class="card-head"><h2>Robust MILP Selected Priority Counties</h2></div>
+          <div class="card-head">
+            <div>
+              <h2>Robust MILP Selected Priority Counties</h2>
+              <p class="card-sub">Counties chosen by uncertainty-penalized MILP under active budget &amp; equity floor.</p>
+            </div>
+            <button id="btn-reset-al-map" class="btn-subtle" type="button"
+              data-tip-title="Reset Allocation Map"
+              data-tip="Restore zoom and pan back to the default Geography Scope framing.">Reset View</button>
+          </div>
           <div id="chart-al-map" class="plot-box med"></div>
         </article>
       </div>
@@ -457,7 +560,7 @@
           <div class="card-head">
             <div>
               <h2>Local CSV Upload &amp; Synthetic Sandbox</h2>
-              <p class="card-sub">100% local processing. Download schema templates below to test custom community data immediately.</p>
+              <p class="card-sub">When running locally (127.0.0.1), uploaded CSVs stay on your machine, are scored inside a temporary folder deleted immediately after computation, and are never stored or transmitted externally. (If hosted on a remote server, run locally for sensitive records.)</p>
             </div>
           </div>
 
@@ -478,15 +581,21 @@
             <label class="file-drop"><span>areas.csv (required)</span><input type="file" id="up-area" accept=".csv" /></label>
             <label class="file-drop"><span>providers.csv (optional)</span><input type="file" id="up-prov" accept=".csv" /></label>
             <div class="inline-ctrls">
-              <select id="lab-model" class="glass-select">
+              <select id="lab-model" class="glass-select"
+                data-tip-title="Risk Model Family"
+                data-tip="Compare calibrated Logistic Regression vs. HistGradientBoosting on hold-out missed preventive care prediction.">
                 <option value="logistic">Logistic Regression</option>
                 <option value="gradient_boosting">Gradient Boosting</option>
               </select>
-              <select id="lab-cw" class="glass-select">
+              <select id="lab-cw" class="glass-select"
+                data-tip-title="Class Weighting"
+                data-tip="Unweighted preserves true population risk probabilities; Balanced (Legacy) over-weights minority cases and inflates predicted risk.">
                 <option value="none">Unweighted (Calibrated)</option>
                 <option value="balanced">Balanced (Legacy)</option>
               </select>
-              <select id="lab-cal" class="glass-select">
+              <select id="lab-cal" class="glass-select"
+                data-tip-title="Post-Hoc Probability Calibration"
+                data-tip="Applies Platt scaling (Sigmoid) or Isotonic regression on training folds only to minimize Expected Calibration Error (ECE).">
                 <option value="none">No Post-Hoc Cal</option>
                 <option value="sigmoid">Platt (Sigmoid)</option>
                 <option value="isotonic">Isotonic</option>
@@ -517,14 +626,54 @@
       </div>
     </section>
 
-    <!-- TAB 7: DATA LEDGER & METHODS -->
+    <!-- TAB 7: GUIDE & GLOSSARY -->
     <section id="tab-methods" class="tab-panel">
+      <div class="bento-grid cols-4">
+        <article class="bento-card">
+          <h3>1. Explore Burden</h3>
+          <p class="method-prose">Start in <strong>Explorer</strong> to inspect U.S. or single-state county access burden, toggle multi-agency map layers, and select any county via the County Picker or map click.</p>
+        </article>
+        <article class="bento-card">
+          <h3>2. Project &amp; Explain</h3>
+          <p class="method-prose">Open <strong>Forecast &amp; XAI</strong> to examine 1/2/5/10-year damped trajectories, test policy levers, inspect exact additive score waterfalls, and export readiness-checked action briefs.</p>
+        </article>
+        <article class="bento-card">
+          <h3>3. Audit Uncertainty &amp; Borders</h3>
+          <p class="method-prose">Use <strong>Uncertainty</strong> and <strong>Spatial 2SFCA</strong> to separate statistically stable priority counties from noisy small-area ranks and quantify state-border supply distortion.</p>
+        </article>
+        <article class="bento-card">
+          <h3>4. Allocate &amp; Validate</h3>
+          <p class="method-prose">Compare Greedy vs. Robust MILP budgets in <strong>Allocation</strong>, or upload custom de-identified resident/area CSVs locally inside <strong>CSV &amp; Risk Lab</strong>.</p>
+        </article>
+      </div>
+
+      <article class="bento-card" style="margin-bottom: 1rem;">
+        <div class="card-head">
+          <div>
+            <h2>Interactive Glossary &amp; Metrics Reference</h2>
+            <p class="card-sub">Search or filter definitions for every score, distribution plot, model parameter, and federal dataset used across the platform.</p>
+          </div>
+          <div class="glossary-controls">
+            <input id="glossary-search" type="search" class="glass-input" placeholder="Search terms (e.g., Strict, Distribution, 2SFCA, IMU)..." autocomplete="off" />
+            <div class="segmented" id="glossary-cats" role="group" aria-label="Glossary Categories">
+              <button class="seg-btn active" data-cat="All">All</button>
+              <button class="seg-btn" data-cat="Scoring">Scoring</button>
+              <button class="seg-btn" data-cat="Uncertainty">Uncertainty</button>
+              <button class="seg-btn" data-cat="Forecast">Forecast &amp; XAI</button>
+              <button class="seg-btn" data-cat="Spatial">Spatial &amp; Budget</button>
+              <button class="seg-btn" data-cat="Data">Federal Data</button>
+            </div>
+          </div>
+        </div>
+        <div id="glossary-grid" class="glossary-grid"></div>
+      </article>
+
       <div class="bento-grid cols-12">
         <article class="bento-card span-12">
           <div class="card-head">
             <div>
               <h2>Multi-Agency Open Federal Data Fusion Ledger</h2>
-              <p class="card-sub">Every public federal wave and county dataset integrated into AccessKit v0.4.0.</p>
+              <p class="card-sub">Every public federal wave and county dataset automatically integrated via <code>fetch_all_public_data()</code>.</p>
             </div>
           </div>
           <div class="table-wrap" id="methods-ledger-table"></div>
@@ -545,14 +694,31 @@
           </p>
         </article>
         <article class="bento-card">
-          <h3>Responsible Use Boundaries</h3>
+          <h3>Authorship, Licensing &amp; Package Naming</h3>
           <p class="method-prose">
-            CDC PLACES omits KY and PA in the 2025 release and omits optional food/transportation HRSN items in 657 counties. HRSA non-designation reflects administrative application history, not guaranteed adequate care. Built-in 2SFCA uses geodesic centroid distances as a screening benchmark.
+            Created and maintained by <strong>Do Hyung Kim</strong> (<a class="inline-link" href="https://orcid.org/0009-0009-2727-6545" target="_blank" rel="noopener">ORCID 0009-0009-2727-6545</a>) under the permissive <strong>MIT License</strong>. Distributed on PyPI as <code>accesskit-health</code> to avoid namespace confusion with the unrelated Rust/UI screen-reader accessibility project <em>AccessKit</em>. Not a medical device or official HRSA designation.
           </p>
         </article>
       </div>
     </section>
+
+    <footer class="site-footer">
+      <div>
+        <strong>accesskit-health</strong> · Created &amp; maintained by <strong>Do Hyung Kim</strong> ·
+        <a href="https://orcid.org/0009-0009-2727-6545" target="_blank" rel="noopener">ORCID 0009-0009-2727-6545</a> · MIT License
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/sroycekim/accesskit" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://pypi.org/project/accesskit-health/" target="_blank" rel="noopener">PyPI (accesskit-health)</a>
+        <span>Research &amp; Screening Support Only</span>
+      </div>
+    </footer>
   </main>
+
+  <div id="ak-tooltip" class="ak-tooltip" role="tooltip" aria-hidden="true">
+    <div id="ak-tooltip-title" class="ak-tooltip-title"></div>
+    <div id="ak-tooltip-body" class="ak-tooltip-body"></div>
+  </div>
 
   <script type="module" src="/static/app.js"></script>
 </body>

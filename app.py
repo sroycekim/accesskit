@@ -1174,12 +1174,14 @@ def _render_tab_forecasting(
                 hp_scored = _compute_wave_proxy_scores(places_panel)
                 chist = hp_scored[hp_scored["county_fips"] == focus_fips].sort_values("brfss_year").dropna(subset=["_wave_proxy_score"])
                 if len(chist):
+                    anchor_offset = float(c_summ["current_score"]) - float(chist["_wave_proxy_score"].iloc[-1])
+                    anchored_y = np.clip(chist["_wave_proxy_score"] + anchor_offset, 0.0, 100.0)
                     fig_fan.add_trace(
                         go.Scatter(
                             x=chist["brfss_year"] + 2,  # map BRFSS survey year -> PLACES release year (2020..2025)
-                            y=chist["_wave_proxy_score"],
+                            y=anchored_y,
                             mode="lines+markers",
-                            name="Historical PLACES Releases (2020–2025)",
+                            name="Historical Trend (2020–2025, anchored)",
                             line=dict(color="#c084fc", width=2.5),
                             marker=dict(size=7, color="#c084fc", line=dict(color="#04070f", width=1)),
                         )

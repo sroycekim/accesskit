@@ -108,6 +108,11 @@ def test_server_endpoints_end_to_end(monkeypatch, tmp_path):
         st_idx, _, body_idx = await _asgi_call(app, "GET", "/")
         assert st_idx == 200
         assert b"Plus+Jakarta+Sans" in body_idx
+        assert b"accesskit-health" in body_idx
+        assert b"toggle-hints" in body_idx
+        assert b"county-select" in body_idx
+        assert b"glossary-search" in body_idx
+        assert b"Do Hyung Kim" in body_idx
 
         st_css, _, body_css = await _asgi_call(app, "GET", "/static/styles.css")
         assert st_css == 200
@@ -140,6 +145,7 @@ def test_server_endpoints_end_to_end(monkeypatch, tmp_path):
         assert len(fc["trajectory"]) == 5
         assert fc["waterfall"]["sum_check_error"] < 1e-9
         assert len(fc["actions"]) >= 2
+        assert "available_levers" in fc and fc["available_levers"]["access2_pct"] is True
 
         st_u, _, body_u = await _asgi_call(app, "GET", "/api/uncertainty", query="state=ALL&n_sim=50&budget_k=10")
         assert st_u == 200

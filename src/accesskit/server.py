@@ -713,11 +713,15 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
     async def api_forecast(request: Request) -> responses.Response:
         q = request.query_params
         state_scope = q.get("state", "ALL").upper()
-        damping = min(0.98, max(0.50, _safe_float(q.get("damping"), 0.82) or 0.82))
-        d_unins = _safe_float(q.get("d_unins"), -3.0) or 0.0
-        d_trpt = _safe_float(q.get("d_trpt"), -2.0) or 0.0
-        d_food = _safe_float(q.get("d_food"), -2.0) or 0.0
-        hpsa_red = _safe_float(q.get("hpsa_red"), 25.0) or 0.0
+        def _qf(name: str, default: float) -> float:
+            v = _safe_float(q.get(name))
+            return default if v is None else v
+
+        damping = min(0.98, max(0.50, _qf("damping", 0.82)))
+        d_unins = _qf("d_unins", -3.0)
+        d_trpt = _qf("d_trpt", -2.0)
+        d_food = _qf("d_food", -2.0)
+        hpsa_red = _qf("hpsa_red", 25.0)
         outcome = q.get("outcome", "preventable_hosp")
 
         strict_df = store.score_counties(state_scope, True, "strict")
@@ -741,8 +745,22 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
         if panel is not None and len(panel):
             hp_scored = _compute_wave_proxy_scores(panel)
             chist = hp_scored[hp_scored["county_fips"] == focus_fips].sort_values("brfss_year").dropna(subset=["_wave_proxy_score"])
-            for _, r in chist.iterrows():
-                history_pts.append({"year": int(r["brfss_year"]) + 2, "brfss_year": int(r["brfss_year"]), "score": float(r["_wave_proxy_score"])})
+            if len(chist):
+                # Level-anchor historical 4-indicator proxy to the 2025 5-component score so there is no step cliff at 2025.
+                anchor_offset = float(c_summ["current_score"]) - float(chist["_wave_proxy_score"].iloc[-1])
+                for _, r in chist.iterrows():
+                    raw_p = float(r["_wave_proxy_score"])
+                    anchored = float(np.clip(raw_p + anchor_offset, 0.0, 100.0))
+                    history_pts.append(
+                        {"year": int(r["brfss_year"]) + 2, "brfss_year": int(r["brfss_year"]), "score": anchored, "raw_proxy": raw_p}
+                    )
+
+        available_levers = {
+            "access2_pct": bool(pd.notna(c_row.get("access2_pct"))),
+            "lacktrpt_pct": bool(pd.notna(c_row.get("lacktrpt_pct"))),
+            "foodinsecu_pct": bool(pd.notna(c_row.get("foodinsecu_pct"))),
+            "hpsa": bool(pd.notna(c_row.get("hpsa_per_100k_raw")) or pd.notna(c_row.get("max_hpsa_score"))),
+        }
 
         drv_res = explain_county_drivers(strict_df, focus_fips, reference="median")
         actions_df = recommend_county_actions(
@@ -837,6 +855,7 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
                     "policy_gain_10y": float(c_summ["counterfactual_10y"] - c_summ["proj_10y"]),
                 },
                 "history": history_pts,
+                "available_levers": available_levers,
                 "trajectory": c_traj.to_dict("records"),
                 "waterfall": {
                     "base_score": drv_res["base_score"],
