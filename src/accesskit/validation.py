@@ -39,7 +39,7 @@ def evaluate_external_capture(
     score_col: str,
     outcome_col: str,
     k_list: tuple[int, ...] = (50, 100),
-    top_pct: float = 0.10,
+    top_pct: float | None = 0.10,
     *,
     higher_score_is_worse: bool = True,
     higher_outcome_is_worse: bool = True,
@@ -61,7 +61,8 @@ def evaluate_external_capture(
 
     n = len(work)
     mean_all = float(work[outcome_col].mean())
-    ext_k = max(int(np.ceil(n * top_pct)), 1)
+    pct_ref = 0.10 if top_pct is None else top_pct
+    ext_k = max(int(np.ceil(n * pct_ref)), 1)
     ext_top = select_top_k(
         work, ext_k, score_col=outcome_col, id_col=id_col,
         boundary_policy="include_ties", higher_is_worse=higher_outcome_is_worse,
