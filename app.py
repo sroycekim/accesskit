@@ -25,6 +25,12 @@ except ImportError:  # pragma: no cover - friendly guard
 
 import pandas as pd
 
+# Allow running from a source checkout (e.g. Streamlit Cloud) where the
+# package itself is not pip-installed: add src/ to the import path.
+_src = Path(__file__).resolve().parent / "src"
+if _src.is_dir() and str(_src) not in sys.path:
+    sys.path.insert(0, str(_src))
+
 from accesskit import (CommunityConfig, build_feature_matrix, care_gap_rates,
                        county_access_table, generate_community,
                        load_community_csv, shortage_score, subgroup_metrics,
