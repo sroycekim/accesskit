@@ -66,6 +66,7 @@ STATE_FIPS = {
 }
 
 _USER_AGENT = "accesskit (open-source healthcare-access analytics)"
+_PLACES_PAGE_SIZE = 50_000
 
 
 def default_cache_dir() -> Path:
@@ -86,7 +87,10 @@ def _get_json(url: str, timeout: int = 60):
 def fetch_places(state: str = "all", measures: list[str] | None = None,
                  year: str | None = None,
                  cache_dir: str | Path | None = None,
-                 refresh: bool = False) -> pd.DataFrame:
+                 refresh: bool = False,
+                 *,
+                 include_ci: bool = False,
+                 dataset: str = PLACES_DATASET) -> pd.DataFrame:
     """CDC PLACES county measures, one row per county.
 
     ``state`` is a state abbreviation or ``"all"`` for every U.S.
@@ -97,30 +101,49 @@ def fetch_places(state: str = "all", measures: list[str] | None = None,
     pass ``refresh=True`` to re-download. Returns columns:
     county_fips, county, state, population, population_18plus,
     latitude, longitude, and one ``<measureid>_pct`` column per
-    measure (crude prevalence %).
+    measure (crude prevalence %). When ``include_ci=True``, also
+    pivots ``<measureid>_ci_low`` and ``<measureid>_ci_high`` plus
+    ``measure_year_min`` / ``measure_year_max``.
     """
     state = state.upper()
     if state != "ALL" and state not in STATE_FIPS:
         raise ValueError(f"unknown state abbreviation: {state!r}")
     measures = measures or DEFAULT_PLACES_MEASURES
     cache = Path(cache_dir) if cache_dir else default_cache_dir()
-    cached = cache / "places_national.csv"
+    cache_name = "places_national_ci.csv" if include_ci else "places_national.csv"
+    cached = cache / cache_name
     if state == "ALL" and measures == DEFAULT_PLACES_MEASURES \
-            and not year and cached.exists() and not refresh:
+            and not year and dataset == PLACES_DATASET \
+            and cached.exists() and not refresh:
         return pd.read_csv(cached, dtype={"county_fips": str})
-    params = {
-        "$limit": "50000",
-        "datavaluetypeid": "CrdPrv",
-        "$where": "measureid in(%s)" % ",".join(f"'{m}'" for m in measures),
-        "$select": ("locationid,locationname,stateabbr,totalpopulation,"
-                    "totalpop18plus,measureid,data_value,geolocation,year"),
-    }
-    if state != "ALL":
-        params["stateabbr"] = state
-    if year:
-        params["year"] = str(year)
-    url = PLACES_URL + "?" + urllib.parse.urlencode(params)
-    rows = _get_json(url, timeout=180)
+    select_cols = ("locationid,locationname,stateabbr,totalpopulation,"
+                   "totalpop18plus,measureid,data_value,geolocation,year")
+    if include_ci:
+        select_cols += ",low_confidence_limit,high_confidence_limit"
+    base_url = f"https://data.cdc.gov/resource/{dataset}.json"
+    rows: list[dict] = []
+    offset = 0
+    while True:
+        params = {
+            "$limit": str(_PLACES_PAGE_SIZE),
+            "$offset": str(offset),
+            "$order": "locationid,measureid",
+            "datavaluetypeid": "CrdPrv",
+            "$where": "measureid in(%s)" % ",".join(f"'{m}'" for m in measures),
+            "$select": select_cols,
+        }
+        if state != "ALL":
+            params["stateabbr"] = state
+        if year:
+            params["year"] = str(year)
+        url = base_url + "?" + urllib.parse.urlencode(params)
+        chunk = _get_json(url, timeout=180)
+        if not chunk:
+            break
+        rows.extend(chunk)
+        if len(chunk) < _PLACES_PAGE_SIZE:
+            break
+        offset += _PLACES_PAGE_SIZE
     if not rows:
         raise RuntimeError(f"CDC PLACES returned no rows for state {state}")
     df = pd.DataFrame(rows)
@@ -130,6 +153,15 @@ def fetch_places(state: str = "all", measures: list[str] | None = None,
     wide = df.pivot_table(index="locationid", columns="measureid",
                           values="data_value", aggfunc="first")
     wide.columns = [f"{c.lower()}_pct" for c in wide.columns]
+    if include_ci:
+        for raw_col, suffix in (("low_confidence_limit", "ci_low"),
+                                ("high_confidence_limit", "ci_high")):
+            if raw_col in df.columns:
+                df[raw_col] = pd.to_numeric(df[raw_col], errors="coerce")
+                ci_wide = df.pivot_table(index="locationid", columns="measureid",
+                                         values=raw_col, aggfunc="first")
+                ci_wide.columns = [f"{c.lower()}_{suffix}" for c in ci_wide.columns]
+                wide = wide.join(ci_wide)
     meta = df.drop_duplicates("locationid").set_index("locationid")
     out = pd.DataFrame(index=wide.index)
     out["county_fips"] = wide.index
@@ -138,6 +170,11 @@ def fetch_places(state: str = "all", measures: list[str] | None = None,
     out["population"] = pd.to_numeric(meta["totalpopulation"], errors="coerce")
     out["population_18plus"] = pd.to_numeric(meta["totalpop18plus"],
                                              errors="coerce")
+    if include_ci and "year" in df.columns:
+        yrs = pd.to_numeric(df["year"], errors="coerce")
+        yr_grp = yrs.groupby(df["locationid"])
+        out["measure_year_min"] = yr_grp.min()
+        out["measure_year_max"] = yr_grp.max()
     coords = meta["geolocation"].apply(
         lambda g: g.get("coordinates", [np.nan, np.nan])
         if isinstance(g, dict) else [np.nan, np.nan])
@@ -145,7 +182,8 @@ def fetch_places(state: str = "all", measures: list[str] | None = None,
     out["latitude"] = coords.apply(lambda c: c[1])
     out = out.join(wide).reset_index(drop=True)
     out = out.sort_values(["state", "county"]).reset_index(drop=True)
-    if state == "ALL" and measures == DEFAULT_PLACES_MEASURES and not year:
+    if state == "ALL" and measures == DEFAULT_PLACES_MEASURES \
+            and not year and dataset == PLACES_DATASET:
         cache.mkdir(parents=True, exist_ok=True)
         out.to_csv(cached, index=False)
     return out
@@ -153,7 +191,9 @@ def fetch_places(state: str = "all", measures: list[str] | None = None,
 
 def fetch_hrsa_hpsa(state: str = "all",
                     cache_dir: str | Path | None = None,
-                    refresh: bool = False) -> pd.DataFrame:
+                    refresh: bool = False,
+                    *,
+                    detailed: bool = False) -> pd.DataFrame:
     """HRSA primary-care HPSA designations aggregated by county.
 
     ``state`` is a state abbreviation or ``"all"`` for the whole U.S.
@@ -161,6 +201,9 @@ def fetch_hrsa_hpsa(state: str = "all",
     calls reuse the cache. Returns one row per county with HPSA
     designations: county_fips, county, n_hpsa_designations,
     max_hpsa_score, mean_hpsa_score, hpsa_designation_population.
+    When ``detailed=True``, also computes ``n_unique_hpsa_ids``,
+    ``n_geographic_hpsa``, ``n_population_hpsa``, ``n_facility_hpsa``,
+    ``total_hpsa_shortage_fte``, and ``total_underserved_population``.
     Counties with no designation are absent (join and fill 0).
     """
     state = state.upper()
@@ -178,20 +221,28 @@ def fetch_hrsa_hpsa(state: str = "all",
             while chunk := resp.read(1 << 20):
                 fh.write(chunk)
         tmp.replace(cached)
+    fips_col = ("State and County Federal Information Processing "
+                "Standard Code")
     usecols = ["Primary State Abbreviation", "HPSA Status", "HPSA Score",
-               "HPSA Designation Population", "Common County Name",
-               "State and County Federal Information Processing "
-               "Standard Code"]
+               "HPSA Designation Population", "Common County Name", fips_col]
+    if detailed:
+        usecols = usecols + [
+            "HPSA ID", "Designation Type", "HPSA Shortage",
+            "HPSA Estimated Underserved Population",
+        ]
     df = pd.read_csv(cached, usecols=usecols, dtype=str, low_memory=False)
     df = df[df["HPSA Status"] == "Designated"].copy()
     if state != "ALL":
         df = df[df["Primary State Abbreviation"] == state]
+    base_cols = ["county_fips", "county", "n_hpsa_designations",
+                 "max_hpsa_score", "mean_hpsa_score",
+                 "hpsa_designation_population"]
+    det_cols = ["n_unique_hpsa_ids", "n_geographic_hpsa",
+                "n_population_hpsa", "n_facility_hpsa",
+                "total_hpsa_shortage_fte", "total_underserved_population"]
     if df.empty:
-        return pd.DataFrame(columns=["county_fips", "county",
-                                     "n_hpsa_designations", "max_hpsa_score",
-                                     "mean_hpsa_score",
-                                     "hpsa_designation_population"])
-    df["county_fips"] = df[usecols[-1]].str.zfill(5)
+        return pd.DataFrame(columns=base_cols + (det_cols if detailed else []))
+    df["county_fips"] = df[fips_col].str.zfill(5)
     df["score"] = pd.to_numeric(df["HPSA Score"], errors="coerce")
     df["desig_pop"] = pd.to_numeric(df["HPSA Designation Population"],
                                     errors="coerce")
@@ -203,6 +254,25 @@ def fetch_hrsa_hpsa(state: str = "all",
         hpsa_designation_population=("desig_pop", "sum"),
     ).reset_index()
     out["county"] = out["county"].str.replace(r", [A-Z]{2}$", "", regex=True)
+    if detailed:
+        df["shortage_fte"] = pd.to_numeric(df["HPSA Shortage"], errors="coerce")
+        df["underserved_pop"] = pd.to_numeric(
+            df["HPSA Estimated Underserved Population"], errors="coerce")
+        uniq = df.drop_duplicates(subset=["county_fips", "HPSA ID"]).copy()
+        dtype_l = uniq["Designation Type"].fillna("").str.lower()
+        uniq["is_geo"] = dtype_l.str.contains("geographic", na=False).astype(int)
+        uniq["is_pop"] = dtype_l.str.contains("population", na=False).astype(int)
+        uniq["is_fac"] = (~dtype_l.str.contains("geographic|population", na=False)
+                          & dtype_l.ne("")).astype(int)
+        det = uniq.groupby("county_fips").agg(
+            n_unique_hpsa_ids=("HPSA ID", "nunique"),
+            n_geographic_hpsa=("is_geo", "sum"),
+            n_population_hpsa=("is_pop", "sum"),
+            n_facility_hpsa=("is_fac", "sum"),
+            total_hpsa_shortage_fte=("shortage_fte", "sum"),
+            total_underserved_population=("underserved_pop", "sum"),
+        ).reset_index()
+        out = out.merge(det, on="county_fips", how="left")
     return out
 
 

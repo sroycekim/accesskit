@@ -40,13 +40,26 @@ def load_community_csv(residents_csv: str, areas_csv: str,
         missing = required - set(df.columns)
         if missing:
             raise ValueError(f"{name} is missing required columns: {sorted(missing)}")
-    if not set(residents["preventive_care_uptake"].unique()) <= {0, 1}:
-        raise ValueError("preventive_care_uptake must be 0/1")
+    if residents["preventive_care_uptake"].isna().any() or not set(
+            residents["preventive_care_uptake"].unique()) <= {0, 1}:
+        raise ValueError("preventive_care_uptake must be 0/1 with no missing values")
+    if (pd.to_numeric(residents["travel_minutes"], errors="coerce") < 0).any() or \
+            residents["travel_minutes"].isna().any():
+        raise ValueError("travel_minutes must be non-negative and non-missing")
+    if (pd.to_numeric(areas["population"], errors="coerce") <= 0).any() or \
+            areas["population"].isna().any():
+        raise ValueError("population must be strictly positive and non-missing")
 
     for col, default in _RESIDENT_DEFAULTS.items():
-        residents[col] = default if col not in residents else residents[col]
+        if col not in residents:
+            residents[col] = default
+        else:
+            residents[col] = residents[col].fillna(default)
     for col, default in _AREA_DEFAULTS.items():
-        areas[col] = default if col not in areas else areas[col]
+        if col not in areas:
+            areas[col] = default
+        else:
+            areas[col] = areas[col].fillna(default)
     if "providers_per_10k" not in areas:
         areas["providers_per_10k"] = (
             areas["n_providers"] / areas["population"] * 10_000).round(2)

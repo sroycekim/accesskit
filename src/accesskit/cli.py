@@ -22,7 +22,8 @@ from .models import calibration_table, train_baseline
 from .synthetic import CommunityConfig, generate_community
 
 
-def _run_report(community: dict, out_dir: Path, label: str) -> dict:
+def _run_report(community: dict, out_dir: Path, label: str, *,
+                is_synthetic: bool = False) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     residents, areas, providers = (community["residents"], community["areas"],
                                    community["providers"])
@@ -46,6 +47,7 @@ def _run_report(community: dict, out_dir: Path, label: str) -> dict:
 
     summary = {
         "data": label,
+        "is_synthetic": is_synthetic,
         "n_residents": int(len(residents)),
         "n_areas": int(len(areas)),
         "preventive_care_uptake": round(float(residents["preventive_care_uptake"].mean()), 3),
@@ -386,11 +388,13 @@ def main(argv: list[str] | None = None) -> int:
         community = generate_community(
             CommunityConfig(n_residents=args.residents, seed=args.seed))
         summary = _run_report(community, Path(args.out),
-                              "synthetic community (simulated, no real people)")
+                              "synthetic community (simulated, no real people)",
+                              is_synthetic=True)
     else:
         community = load_community_csv(args.residents_csv, args.areas_csv,
                                        args.providers_csv)
-        summary = _run_report(community, Path(args.out), "user-supplied CSV data")
+        summary = _run_report(community, Path(args.out), "user-supplied CSV data",
+                              is_synthetic=False)
     print(json.dumps(summary, indent=2))
     print(f"\nReport written to {args.out}/report.md")
     return 0

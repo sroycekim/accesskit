@@ -24,9 +24,17 @@ def provider_ratios(areas: pd.DataFrame, providers: pd.DataFrame | None = None) 
         out["n_providers"] = areas.get("n_providers", 0)
         out["share_accepting_new"] = np.nan
     out["n_providers"] = out["n_providers"].fillna(0)
-    out["providers_per_10k"] = (out["n_providers"] / out["population"] * 10_000).round(2)
+    pop = pd.to_numeric(out["population"], errors="coerce")
+    valid_pop = pop > 0
+    rate_raw = pd.Series(
+        np.where(valid_pop, out["n_providers"] / pop * 10_000, np.nan),
+        index=out.index, dtype=float,
+    )
+    out["providers_per_10k"] = rate_raw.round(2)
     out["population_per_provider"] = np.where(
-        out["n_providers"] > 0, (out["population"] / out["n_providers"]).round(0), np.inf
+        valid_pop & (out["n_providers"] > 0),
+        (pop / out["n_providers"]).round(0),
+        np.where(valid_pop, np.inf, np.nan),
     )
     return out
 
@@ -51,7 +59,9 @@ def shortage_score(areas: pd.DataFrame, residents: pd.DataFrame | None = None) -
     """
     df = areas.copy()
     if "providers_per_10k" not in df:
-        df["providers_per_10k"] = df["n_providers"] / df["population"] * 10_000
+        pop = pd.to_numeric(df["population"], errors="coerce")
+        rate_raw = np.where(pop > 0, df["n_providers"] / pop * 10_000, np.nan)
+        df["providers_per_10k"] = pd.Series(rate_raw, index=df.index, dtype=float)
     supply_gap = np.clip(1 - df["providers_per_10k"] / 10.0, 0, 1)
     parts = {"supply_gap": supply_gap,
              "rurality": df["rurality_score"],
@@ -59,13 +69,20 @@ def shortage_score(areas: pd.DataFrame, residents: pd.DataFrame | None = None) -
     if residents is not None:
         far = residents.assign(far=residents["travel_minutes"] > 30) \
             .groupby("area_id")["far"].mean()
-        parts["travel_burden"] = df["area_id"].map(far).fillna(0)
+        parts["travel_burden"] = df["area_id"].map(far)
     score = pd.DataFrame(parts)
-    df["shortage_score"] = (score.mean(axis=1) * 100).round(1)
+    raw_score = score.mean(axis=1) * 100.0
+    df["shortage_score_raw"] = raw_score
+    df["shortage_score"] = raw_score.round(1)
     df["shortage_band"] = pd.cut(
         df["shortage_score"], [-1, 25, 45, 65, 101],
         labels=["adequate", "watch", "shortage", "severe shortage"])
-    return df.sort_values("shortage_score", ascending=False).reset_index(drop=True)
+    return df.sort_values(
+        by=["shortage_score_raw", "area_id"],
+        ascending=[False, True],
+        na_position="last",
+        kind="mergesort",
+    ).reset_index(drop=True)
 
 
 def care_gap_rates(residents: pd.DataFrame, by: str,

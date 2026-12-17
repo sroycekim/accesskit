@@ -408,3 +408,178 @@ def test_legacy_mode_reproduces_v030_behavior(monkeypatch):
     assert leg["national_rank"].tolist() == [1, 2]
     assert leg.set_index("county_fips").loc["06003", "max_hpsa_score"] == 0.0
     assert "access_burden_score_raw" not in leg.columns
+
+
+def test_models_calibration_default_and_posthoc_recalibration():
+    from accesskit import (
+        CommunityConfig,
+        build_feature_matrix,
+        expected_calibration_error,
+        generate_community,
+        train_baseline,
+    )
+    from accesskit.models import calibration_slope_intercept
+
+    comm = generate_community(CommunityConfig(n_residents=3000, seed=42))
+    X, y = build_feature_matrix(comm)
+
+    # Default class_weight=None eliminates the +0.047 base-rate distortion
+    res_def = train_baseline(X, y, model_type="logistic")
+    gap_def = abs(res_def["metrics"]["mean_predicted"] - res_def["metrics"]["prevalence"])
+    assert gap_def < 0.025
+    assert "ece" in res_def["metrics"]
+    assert 0.0 <= expected_calibration_error(res_def["y_test"], res_def["y_prob"]) <= 1.0
+
+    # Explicit class_weight="balanced" reproduces the unbalanced-prior shift unless calibrated
+    res_bal = train_baseline(X, y, model_type="logistic", class_weight="balanced")
+    assert res_bal["metrics"]["mean_predicted"] - res_bal["metrics"]["prevalence"] > 0.03
+
+    res_sig = train_baseline(X, y, model_type="logistic", class_weight="balanced", calibrate="sigmoid")
+    assert abs(res_sig["metrics"]["mean_predicted"] - res_sig["metrics"]["prevalence"]) < 0.025
+    diag = calibration_slope_intercept(res_sig["y_test"], res_sig["y_prob"])
+    assert "slope" in diag and "intercept" in diag
+
+
+def test_metrics_zero_population_and_row_order_invariance():
+    import numpy as np
+    from accesskit import provider_ratios, shortage_score
+
+    areas = pd.DataFrame([
+        {"area_id": 2, "population": 0, "rurality_score": 0.5, "deprivation_score": 0.5, "n_providers": 2},
+        {"area_id": 1, "population": 10_000, "rurality_score": 0.5, "deprivation_score": 0.5, "n_providers": 5},
+        {"area_id": 3, "population": 10_000, "rurality_score": 0.5, "deprivation_score": 0.5, "n_providers": 5},
+    ])
+    ratios = provider_ratios(areas)
+    assert pd.isna(ratios.loc[ratios["area_id"] == 2, "providers_per_10k"].iloc[0])
+    assert not np.isinf(ratios["providers_per_10k"].fillna(0)).any()
+
+    s1 = shortage_score(areas)
+    s2 = shortage_score(areas.iloc[::-1].reset_index(drop=True))
+    assert "shortage_score_raw" in s1.columns
+    assert s1["area_id"].tolist() == s2["area_id"].tolist()
+
+
+def test_io_validation_and_optional_partial_nan_fill(tmp_path):
+    import numpy as np
+    import pytest
+    from accesskit import load_community_csv
+
+    res = pd.DataFrame([
+        {"resident_id": 1, "area_id": 10, "travel_minutes": 15.0, "preventive_care_uptake": 1, "age": np.nan},
+        {"resident_id": 2, "area_id": 10, "travel_minutes": 25.0, "preventive_care_uptake": 0, "age": 50},
+    ])
+    areas = pd.DataFrame([{"area_id": 10, "population": 5000}])
+    r_p, a_p = tmp_path / "r.csv", tmp_path / "a.csv"
+    res.to_csv(r_p, index=False)
+    areas.to_csv(a_p, index=False)
+    loaded = load_community_csv(str(r_p), str(a_p))
+    assert loaded["residents"]["age"].notna().all()
+
+    bad_nan = res.copy()
+    bad_nan.loc[0, "preventive_care_uptake"] = np.nan
+    bad_nan.to_csv(r_p, index=False)
+    with pytest.raises(ValueError, match="preventive_care_uptake"):
+        load_community_csv(str(r_p), str(a_p))
+
+    res.to_csv(r_p, index=False)
+    bad_area = pd.DataFrame([{"area_id": 10, "population": 0}])
+    bad_area.to_csv(a_p, index=False)
+    with pytest.raises(ValueError, match="population"):
+        load_community_csv(str(r_p), str(a_p))
+
+
+def test_fairness_preserves_missing_group_and_flags_small_sample():
+    import numpy as np
+    from accesskit import subgroup_metrics
+
+    groups = pd.Series(["private", "private", "public", np.nan, np.nan] * 4)
+    y_true = np.array([0, 1, 0, 1, 0] * 4)
+    y_prob = np.array([0.2, 0.8, 0.3, 0.7, 0.4] * 4)
+    tbl = subgroup_metrics(groups, y_true, y_prob)
+    assert "(missing)" in tbl.index
+    assert {"brier_score", "ece", "small_sample"} <= set(tbl.columns)
+    assert bool(tbl.loc["(missing)", "small_sample"]) is True
+
+
+def test_cli_synthetic_flag_and_public_loaders_ci_and_detailed_hrsa(monkeypatch, tmp_path):
+    import json
+    import accesskit.public_data as pdmod
+    from accesskit.cli import main
+
+    out_demo = tmp_path / "demo_out"
+    assert main(["demo", "--residents", "400", "--seed", "7", "--out", str(out_demo)]) == 0
+    demo_summary = json.loads((out_demo / "summary.json").read_text())
+    assert demo_summary["is_synthetic"] is True
+
+    # Mock paginated PLACES with CIs
+    page1 = [
+        {
+            "locationid": "06001", "locationname": "Alameda", "stateabbr": "CA",
+            "totalpopulation": "1600000", "totalpop18plus": "1200000",
+            "measureid": "ACCESS2", "data_value": "8.5",
+            "low_confidence_limit": "7.9", "high_confidence_limit": "9.1",
+            "year": "2023", "geolocation": {"coordinates": [-122.1, 37.7]},
+        }
+    ]
+    page2 = [
+        {
+            "locationid": "06003", "locationname": "Alpine", "stateabbr": "CA",
+            "totalpopulation": "1200", "totalpop18plus": "950",
+            "measureid": "ACCESS2", "data_value": "14.2",
+            "low_confidence_limit": "11.0", "high_confidence_limit": "17.8",
+            "year": "2023", "geolocation": {"coordinates": [-119.8, 38.6]},
+        }
+    ]
+    calls = []
+
+    def fake_get_json(url, timeout=60):
+        calls.append(url)
+        if "%24offset=0" in url or "$offset=0" in url or "offset=0" in url:
+            return page1
+        if "offset=1" in url or "offset=50000" in url:
+            return page2 if len(calls) == 2 else []
+        return []
+
+    monkeypatch.setattr(pdmod, "_get_json", fake_get_json)
+    monkeypatch.setattr(pdmod, "_PLACES_PAGE_SIZE", 1)
+    places_ci = pdmod.fetch_places("CA", measures=["ACCESS2"], include_ci=True, cache_dir=tmp_path)
+    assert len(places_ci) == 2
+    assert {"access2_pct", "access2_ci_low", "access2_ci_high"} <= set(places_ci.columns)
+    assert places_ci.set_index("county_fips").loc["06003", "access2_ci_low"] == 11.0
+
+    # Mock HRSA CSV with duplicate HPSA IDs across Designation Types
+    hrsa_csv = tmp_path / "BCD_HPSA_FCT_DET_PC.csv"
+    pd.DataFrame([
+        {
+            "HPSA ID": "H1", "Designation Type": "Geographic HPSA",
+            "Primary State Abbreviation": "CA", "HPSA Status": "Designated",
+            "HPSA Score": "18", "HPSA Designation Population": "20000",
+            "HPSA Shortage": "2.5", "HPSA Estimated Underserved Population": "15000",
+            "Common County Name": "Alameda, CA",
+            "State and County Federal Information Processing Standard Code": "06001",
+        },
+        {
+            "HPSA ID": "H1", "Designation Type": "Geographic HPSA",
+            "Primary State Abbreviation": "CA", "HPSA Status": "Designated",
+            "HPSA Score": "18", "HPSA Designation Population": "20000",
+            "HPSA Shortage": "2.5", "HPSA Estimated Underserved Population": "15000",
+            "Common County Name": "Alameda, CA",
+            "State and County Federal Information Processing Standard Code": "06001",
+        },
+        {
+            "HPSA ID": "H2", "Designation Type": "Federally Qualified Health Center",
+            "Primary State Abbreviation": "CA", "HPSA Status": "Designated",
+            "HPSA Score": "14", "HPSA Designation Population": "5000",
+            "HPSA Shortage": "1.0", "HPSA Estimated Underserved Population": "4000",
+            "Common County Name": "Alameda, CA",
+            "State and County Federal Information Processing Standard Code": "06001",
+        },
+    ]).to_csv(hrsa_csv, index=False)
+
+    hrsa_det = pdmod.fetch_hrsa_hpsa("CA", cache_dir=tmp_path, detailed=True)
+    row = hrsa_det.set_index("county_fips").loc["06001"]
+    assert row["n_hpsa_designations"] == 3
+    assert row["n_unique_hpsa_ids"] == 2
+    assert row["n_geographic_hpsa"] == 1
+    assert row["n_facility_hpsa"] == 1
+    assert row["total_hpsa_shortage_fte"] == 3.5
