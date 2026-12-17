@@ -7,6 +7,7 @@ real public data (CDC PLACES, HRSA shortage areas, Census ACS).
 For public benefit; bundled sample data are public or synthetic.
 """
 
+from .allocation import allocate_resources, exhaustive_optimal_allocation
 from .fairness import subgroup_metrics
 from .io import load_community_csv
 from .metrics import (build_feature_matrix, care_gap_rates, provider_ratios,
@@ -26,11 +27,12 @@ from .validation import (benjamini_hochberg, cross_validate_eb_composite,
 __version__ = "0.3.0"
 
 __all__ = [
-    "CommunityConfig", "benjamini_hochberg", "build_feature_matrix",
-    "calibration_table", "care_gap_rates", "compare_border_effect",
-    "county_access_table", "cross_validate_eb_composite",
-    "empirical_bayes_shrink", "estimate_se_from_ci", "evaluate",
-    "evaluate_external_capture", "expected_calibration_error", "fetch_acs",
+    "CommunityConfig", "allocate_resources", "benjamini_hochberg",
+    "build_feature_matrix", "calibration_table", "care_gap_rates",
+    "compare_border_effect", "county_access_table",
+    "cross_validate_eb_composite", "empirical_bayes_shrink",
+    "estimate_se_from_ci", "evaluate", "evaluate_external_capture",
+    "exhaustive_optimal_allocation", "expected_calibration_error", "fetch_acs",
     "fetch_hrsa_hpsa", "fetch_places", "generate_community",
     "haversine_distance_km", "leave_one_state_out_splits",
     "load_community_csv", "load_sample_counties", "monte_carlo_rank_stability",
