@@ -69,8 +69,12 @@ _USER_AGENT = "accesskit (open-source healthcare-access analytics)"
 
 
 def default_cache_dir() -> Path:
-    return Path(os.environ.get("ACCESSKIT_CACHE",
-                               Path.home() / ".cache" / "accesskit"))
+    """Resolve cache directory from ACCESSKIT_CACHE, XDG_CACHE_HOME, or ~/.cache."""
+    if env := os.environ.get("ACCESSKIT_CACHE"):
+        return Path(env)
+    if xdg := os.environ.get("XDG_CACHE_HOME"):
+        return Path(xdg) / "accesskit"
+    return Path.home() / ".cache" / "accesskit"
 
 
 def _get_json(url: str, timeout: int = 60):

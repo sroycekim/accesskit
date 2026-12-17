@@ -113,12 +113,14 @@ def _run_report(community: dict, out_dir: Path, label: str) -> dict:
     return summary
 
 
-def _run_county_report(state: str, out_dir: Path) -> dict:
+def _run_county_report(state: str, out_dir: Path, *,
+                       cache_dir: str | Path | None = None,
+                       refresh: bool = False) -> dict:
     """Real county report from CDC PLACES + HRSA HPSA (no key needed)."""
     from .public_data import county_access_table
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    df = county_access_table(state)
+    df = county_access_table(state, cache_dir=cache_dir, refresh=refresh)
     df.to_csv(out_dir / f"county_access_{state.lower()}.csv", index=False)
     top = df.head(15)
     summary = {
@@ -178,7 +180,8 @@ def _run_county_report(state: str, out_dir: Path) -> dict:
     return summary
 
 
-def _run_national_report(out_dir: Path, refresh: bool = False) -> dict:
+def _run_national_report(out_dir: Path, refresh: bool = False, *,
+                         cache_dir: str | Path | None = None) -> dict:
     """Full U.S. county report: ~3,100 counties, states, maps."""
     import time
 
@@ -186,7 +189,7 @@ def _run_national_report(out_dir: Path, refresh: bool = False) -> dict:
 
     t0 = time.time()
     out_dir.mkdir(parents=True, exist_ok=True)
-    df = national_access_table(refresh=refresh)
+    df = national_access_table(cache_dir=cache_dir, refresh=refresh)
     states = state_summary(df)
     df.to_csv(out_dir / "county_access_national.csv", index=False)
     states.to_csv(out_dir / "state_summary.csv", index=False)
@@ -318,6 +321,10 @@ def main(argv: list[str] | None = None) -> int:
                        help="state abbreviation (e.g. CA), or 'all' "
                             "for places/hrsa national tables")
     fetch.add_argument("--out", default=None, help="output CSV path")
+    fetch.add_argument("--cache-dir", default=None,
+                       help="directory for cached public-data downloads")
+    fetch.add_argument("--refresh", action="store_true",
+                       help="re-download public data instead of cache")
 
     county = sub.add_parser(
         "county", help="real county access report for a state, or "
@@ -326,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
     county.add_argument("--state", required=True,
                         help="state abbreviation, or 'all' for national")
     county.add_argument("--out", default=None)
+    county.add_argument("--cache-dir", default=None,
+                        help="directory for cached public-data downloads")
     county.add_argument("--refresh", action="store_true",
                         help="re-download public data instead of cache")
 
@@ -333,6 +342,8 @@ def main(argv: list[str] | None = None) -> int:
         "national", help="full U.S. county access report with maps "
                          "(same as county --state all)")
     national.add_argument("--out", default="accesskit-national-report")
+    national.add_argument("--cache-dir", default=None,
+                          help="directory for cached public-data downloads")
     national.add_argument("--refresh", action="store_true",
                           help="re-download public data instead of cache")
 
@@ -343,7 +354,11 @@ def main(argv: list[str] | None = None) -> int:
               "hrsa": public_data.fetch_hrsa_hpsa,
               "acs": public_data.fetch_acs}[args.source]
         try:
-            df = fn(args.state)
+            if args.source in ("places", "hrsa"):
+                df = fn(args.state, cache_dir=args.cache_dir,
+                        refresh=args.refresh)
+            else:
+                df = fn(args.state)
         except RuntimeError as exc:
             parser.exit(2, f"error: {exc}\n")
         out = Path(args.out or f"{args.source}_{args.state.lower()}.csv")
@@ -354,13 +369,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "national" or (
             args.command == "county" and args.state.lower() == "all"):
         out = args.out or "accesskit-national-report"
-        summary = _run_national_report(Path(out), refresh=args.refresh)
+        summary = _run_national_report(Path(out), refresh=args.refresh,
+                                       cache_dir=args.cache_dir)
         print(json.dumps(summary, indent=2))
         print(f"\nReport written to {out}/report.md")
         return 0
     if args.command == "county":
         out = args.out or "accesskit-county-report"
-        summary = _run_county_report(args.state.upper(), Path(out))
+        summary = _run_county_report(args.state.upper(), Path(out),
+                                     cache_dir=args.cache_dir,
+                                     refresh=args.refresh)
         print(json.dumps(summary, indent=2))
         print(f"\nReport written to {out}/report.md")
         return 0
