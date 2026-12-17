@@ -1,9 +1,9 @@
 # accesskit
 
 <!-- Badges
-[![PyPI](https://img.shields.io/pypi/v/accesskit.svg)](https://pypi.org/project/accesskit/)
-[![Python](https://img.shields.io/pypi/pyversions/accesskit.svg)](https://pypi.org/project/accesskit/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/accesskit-health.svg)](https://pypi.org/project/accesskit-health/)
+[![Python](https://img.shields.io/pypi/pyversions/accesskit-health.svg)](https://pypi.org/project/accesskit-health/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/sroycekim/accesskit/blob/main/LICENSE)
 -->
 
 **Open-source healthcare-access analytics — rank every U.S. county in
@@ -18,14 +18,14 @@ are standard in public health but usually locked inside proprietary
 pipelines or one-off spreadsheets. accesskit makes them open,
 reproducible, and usable by anyone.
 
-![National access-burden map](assets/national_access_map.png)
+![National access-burden map](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/national_access_map.png)
 
 *Real output: `accesskit national` — 2,956 counties in CDC PLACES
 joined with HRSA shortage-area designations, ranked nationally with
 dark-mode maps, a state tile cartogram, and an interactive
 choropleth.*
 
-![State tile cartogram](assets/state_tile_cartogram.png)
+![State tile cartogram](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/state_tile_cartogram.png)
 
 ## Who is this for?
 
@@ -71,7 +71,7 @@ accesskit fetch acs --state CA      # Census ACS (free API key required)
 accesskit demo                  # full report on synthetic data
 ```
 
-![Care gaps by subgroup](assets/care_gaps.png)
+![Care gaps by subgroup](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/care_gaps.png)
 
 ### Your own data
 
@@ -80,7 +80,7 @@ accesskit analyze --residents-csv residents.csv --areas-csv areas.csv
 ```
 
 Only a few columns are required — see
-[docs/data-schema.md](docs/data-schema.md).
+[docs/data-schema.md](https://github.com/sroycekim/accesskit/blob/main/docs/data-schema.md).
 
 ### Web app (no coding)
 
@@ -132,7 +132,7 @@ print(result["metrics"])                      # ROC-AUC, Brier, precision@decile
 
 Compared with ad-hoc spreadsheets, accesskit is reproducible
 (seeded, versioned, tested), transparent (every score formula is
-documented in [docs/methods.md](docs/methods.md)), and
+documented in [docs/methods.md](https://github.com/sroycekim/accesskit/blob/main/docs/methods.md)), and
 fairness-aware by default (calibration and subgroup performance in
 every report). Compared with proprietary platforms, it is free, MIT
 licensed, and runs entirely on your machine.
@@ -154,11 +154,11 @@ licensed, and runs entirely on your machine.
 
 ## Documentation
 
-- [Usage guide](docs/usage.md) — every command and entry point
-- [Data schema](docs/data-schema.md) — CSV columns and public tables
-- [Methods note](docs/methods.md) — score formulas, limitations,
+- [Usage guide](https://github.com/sroycekim/accesskit/blob/main/docs/usage.md) — every command and entry point
+- [Data schema](https://github.com/sroycekim/accesskit/blob/main/docs/data-schema.md) — CSV columns and public tables
+- [Methods note](https://github.com/sroycekim/accesskit/blob/main/docs/methods.md) — score formulas, limitations,
   responsible use
-- [FAQ](docs/faq.md) — API keys, privacy, caching, citation
+- [FAQ](https://github.com/sroycekim/accesskit/blob/main/docs/faq.md) — API keys, privacy, caching, citation
 
 ## Design principles
 
@@ -181,16 +181,16 @@ designations reflect federal criteria and application history;
 synthetic-data performance does not transfer automatically to any real
 population. Validate locally, review subgroup results, and involve
 community, clinical, and privacy governance before operational use.
-See [docs/methods.md](docs/methods.md).
+See [docs/methods.md](https://github.com/sroycekim/accesskit/blob/main/docs/methods.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Issues and pull requests welcome.
+See [CONTRIBUTING.md](https://github.com/sroycekim/accesskit/blob/main/CONTRIBUTING.md). Issues and pull requests welcome.
 
 ## Citation
 
 If you use accesskit in your work, please cite it — see
-[CITATION.cff](CITATION.cff):
+[CITATION.cff](https://github.com/sroycekim/accesskit/blob/main/CITATION.cff):
 
 > Kim, D. H. (2026). *accesskit: Open-source healthcare-access
 > analytics toolkit* (Version 0.3.0) [Software]. MIT License.
@@ -198,5 +198,5 @@ If you use accesskit in your work, please cite it — see
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Public data remain under their
+MIT — see [LICENSE](https://github.com/sroycekim/accesskit/blob/main/LICENSE). Public data remain under their
 providers' terms (CDC PLACES, HRSA, U.S. Census Bureau).
