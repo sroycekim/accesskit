@@ -1,5 +1,5 @@
 // accesskit-health Standalone Frontend Controller
-import { initReportController } from "./report.js?v=0.5.2";
+import { initReportController } from "./report.js?v=0.5.2-hl2";
 
 const AURORA_SCALE = [
   [0.0, "#0b1e44"],
@@ -58,6 +58,8 @@ const state = {
   desiredBorderState: "",
   allCounties: [],
   countyByFips: new Map(),
+  centroidCache: new Map(),
+  mapResetSeq: { exp: 0, sp: 0, al: 0 },
   suggestMatches: [],
   suggestIdx: -1,
   hintsEnabled: localStorage.getItem("ak_hints") !== "0",
@@ -152,6 +154,115 @@ function computeGeoBounds(geojson, locations, extraPadDeg = 0) {
   const padLo = Math.max(0.25, (maxLo - minLo) * 0.12) + extraPadDeg;
   const padLa = Math.max(0.20, (maxLa - minLa) * 0.12) + extraPadDeg;
   return { lonRange: [minLo - padLo, maxLo + padLo], latRange: [minLa - padLa, maxLa + padLa] };
+}
+
+function computeCountyCentroid(geojson, fips) {
+  if (!fips || !geojson?.features?.length) return null;
+  const norm = String(fips).padStart(5, "0");
+  if (state.centroidCache.has(norm)) return state.centroidCache.get(norm);
+  const feat = geojson.features.find((f) => String(f.id ?? f.properties?.FIPS ?? "").padStart(5, "0") === norm);
+  if (!feat) return null;
+  let minLo = Infinity, maxLo = -Infinity, minLa = Infinity, maxLa = -Infinity;
+  const walk = (coords) => {
+    if (!Array.isArray(coords)) return;
+    if (typeof coords[0] === "number" && typeof coords[1] === "number") {
+      const lo = coords[0], la = coords[1];
+      if (lo <= 0 && lo >= -180 && la >= 15 && la <= 75) {
+        if (lo < minLo) minLo = lo;
+        if (lo > maxLo) maxLo = lo;
+        if (la < minLa) minLa = la;
+        if (la > maxLa) maxLa = la;
+      }
+      return;
+    }
+    for (const c of coords) walk(c);
+  };
+  walk(feat.geometry?.coordinates);
+  if (!Number.isFinite(minLo) || !Number.isFinite(minLa)) return null;
+  const pt = { lon: (minLo + maxLo) / 2, lat: (minLa + maxLa) / 2 };
+  state.centroidCache.set(norm, pt);
+  return pt;
+}
+
+function buildSelectedCountyTraces(geojson, availableLocations, isSingleState) {
+  const fips = state.selectedFips;
+  if (!fips || !geojson || !Array.isArray(availableLocations) || !availableLocations.includes(fips)) {
+    return [];
+  }
+  const meta = state.countyByFips.get(fips);
+  const label = meta ? `${meta.county}, ${meta.state}` : fips;
+  const centroid = computeCountyCentroid(geojson, fips);
+  const traces = [
+    {
+      type: "choropleth",
+      geojson,
+      locations: [fips],
+      z: [1],
+      showscale: false,
+      colorscale: [
+        [0, "rgba(255,255,255,0.20)"],
+        [1, "rgba(255,255,255,0.20)"],
+      ],
+      marker: { line: { color: "#ffffff", width: isSingleState ? 3.2 : 2.6 } },
+      hoverinfo: "skip",
+      showlegend: false,
+      meta: { isHighlight: true, kind: "outline" },
+    },
+  ];
+  if (centroid) {
+    traces.push(
+      {
+        type: "scattergeo",
+        lon: [centroid.lon],
+        lat: [centroid.lat],
+        mode: "markers",
+        marker: {
+          size: isSingleState ? 22 : 18,
+          symbol: "circle-open",
+          color: "#ffffff",
+          line: { color: "#ffffff", width: 2.2 },
+        },
+        hoverinfo: "skip",
+        showlegend: false,
+        meta: { isHighlight: true, kind: "ring" },
+      },
+      {
+        type: "scattergeo",
+        lon: [centroid.lon],
+        lat: [centroid.lat],
+        mode: "markers+text",
+        marker: {
+          size: isSingleState ? 9 : 8,
+          symbol: "circle",
+          color: "#ffffff",
+          line: { color: "#03050a", width: 2.2 },
+        },
+        text: [label],
+        textposition: "top center",
+        textfont: { family: "'Space Grotesk', sans-serif", size: 11, color: "#ffffff" },
+        hoverinfo: "skip",
+        showlegend: false,
+        meta: { isHighlight: true, kind: "pin" },
+      }
+    );
+  }
+  return traces;
+}
+
+function preserveCurrentGeoView(divId, geoLayout) {
+  const el = $(divId);
+  const g = el?._fullLayout?.geo;
+  if (!g) return geoLayout;
+  if (g.projection?.type === "mercator" && Array.isArray(g.lonaxis?.range) && Array.isArray(g.lataxis?.range)) {
+    geoLayout.lonaxis = { ...(geoLayout.lonaxis || {}), range: g.lonaxis.range.map(Number) };
+    geoLayout.lataxis = { ...(geoLayout.lataxis || {}), range: g.lataxis.range.map(Number) };
+  } else if (g.projection?.scale != null) {
+    geoLayout.projection = { ...(geoLayout.projection || {}), scale: Number(g.projection.scale) };
+    if (g.center?.lon != null && g.center?.lat != null) {
+      geoLayout.center = { lon: Number(g.center.lon), lat: Number(g.center.lat) };
+    }
+  }
+  return geoLayout;
 }
 
 function zoomGeoMap(divId, factor) {
@@ -593,17 +704,21 @@ async function selectCountyGlobal(fips, opts = {}) {
 
   highlightSelectedRows();
   if (state.tab === "explore") {
-    await loadCountySpotlight(meta.fips);
+    await Promise.all([loadCountySpotlight(meta.fips), renderExplorerMap(false)]);
   }
   if (state.tab === "forecast") {
     await loadForecast();
   } else {
     state.loadedTabs.delete("forecast");
   }
-  if (state.tab === "spatial" && borderChanged) {
-    await loadSpatial();
+  if (state.tab === "spatial") {
+    if (borderChanged) await loadSpatial();
+    else await renderSpatialMap(false);
   } else if (borderChanged) {
     state.loadedTabs.delete("spatial");
+  }
+  if (state.tab === "allocation") {
+    await renderAllocationMap(false);
   }
 }
 
@@ -684,6 +799,7 @@ async function renderExplorerMap(forceReset = false) {
   const vals = m[layer] || m.access_burden_score;
   const labels = (m.county || []).map((c, i) => `${c}, ${m.state[i]} (${m.county_fips[i]})`);
 
+  const isSingleState = state.scope !== "ALL";
   const trace = {
     type: "choropleth",
     geojson: geo,
@@ -693,12 +809,13 @@ async function renderExplorerMap(forceReset = false) {
     colorscale: AURORA_SCALE,
     zmin: layer === "access_burden_score" || layer === "compound_shortage_index" ? 0 : undefined,
     zmax: layer === "access_burden_score" || layer === "compound_shortage_index" ? 100 : undefined,
-    marker: { line: { color: "rgba(15,23,42,0.75)", width: 0.35 } },
+    marker: { line: { color: "rgba(15,23,42,0.82)", width: isSingleState ? 0.9 : 0.45 } },
     colorbar: { title: { text: layer === "access_burden_score" ? "Burden" : "Value", font: { size: 11 } }, thickness: 12, len: 0.78 },
     hovertemplate: "<b>%{text}</b><br>Value: %{z:.1f}<br><i>Click to inspect county</i><extra></extra>",
   };
 
-  const bounds = state.scope === "ALL" ? null : computeGeoBounds(geo, m.county_fips);
+  if (forceReset) state.mapResetSeq.exp += 1;
+  const bounds = isSingleState ? computeGeoBounds(geo, m.county_fips) : null;
   const geoLayout =
     state.scope === "ALL"
       ? { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" }
@@ -719,11 +836,16 @@ async function renderExplorerMap(forceReset = false) {
           }
         : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" };
 
-  const layout = baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: "pan", geo: geoLayout } });
   const scopeChanged = state.lastExpMapScope !== state.scope;
   state.lastExpMapScope = state.scope;
+  if (!forceReset && !scopeChanged) preserveCurrentGeoView("chart-exp-map", geoLayout);
+  const layout = baseLayout({
+    margin: { l: 8, r: 8, t: 8, b: 8 },
+    extra: { dragmode: "pan", uirevision: `${state.scope}-${state.mapResetSeq.exp}`, geo: geoLayout },
+  });
   const plotFn = forceReset || scopeChanged ? Plotly.newPlot : Plotly.react;
-  await plotFn("chart-exp-map", [trace], layout, MAP_PLOT_CFG);
+  const traces = [trace, ...buildSelectedCountyTraces(geo, m.county_fips, isSingleState)];
+  await plotFn("chart-exp-map", traces, layout, MAP_PLOT_CFG);
 
   wirePlotClick("chart-exp-map", (pt) => pt?.location);
 }
@@ -1141,34 +1263,49 @@ async function renderSpatialMap(forceReset = false) {
   const data = state.spatialData;
   if (!data) return;
   const geo = await ensureGeojson();
+  const isSingleState = state.scope !== "ALL";
   const focusStateFips =
-    state.scope !== "ALL"
+    isSingleState
       ? state.allCounties.filter((c) => c.state === state.scope).map((c) => c.fips)
       : [];
   const bounds = focusStateFips.length ? computeGeoBounds(geo, focusStateFips, 1.2) : null;
+  if (forceReset) state.mapResetSeq.sp += 1;
   const scopeChanged = state.lastSpMapScope !== state.scope;
   state.lastSpMapScope = state.scope;
+  const geoLayout = bounds
+    ? {
+        scope: "north america",
+        projection: { type: "mercator" },
+        lonaxis: { range: bounds.lonRange },
+        lataxis: { range: bounds.latRange },
+        showland: true,
+        landcolor: "#0b1326",
+        showsubunits: true,
+        subunitcolor: "rgba(148,163,184,0.24)",
+        bgcolor: "rgba(0,0,0,0)",
+      }
+    : { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" };
+  if (!forceReset && !scopeChanged) preserveCurrentGeoView("chart-sp-map", geoLayout);
   const plotFn = forceReset || scopeChanged ? Plotly.newPlot : Plotly.react;
+  const baseTrace = {
+    type: "choropleth",
+    geojson: geo,
+    locations: data.map.county_fips,
+    z: data.map.spatial_access_pcp_per_10k,
+    text: data.map.county.map((c, i) => `${c}, ${data.map.state[i]}`),
+    colorscale: AURORA_SCALE.slice().reverse(),
+    marker: { line: { color: "rgba(15,23,42,0.82)", width: isSingleState ? 0.75 : 0.4 } },
+    colorbar: { title: { text: "PCP/10k" }, thickness: 12 },
+  };
   await plotFn(
     "chart-sp-map",
-    [{ type: "choropleth", geojson: geo, locations: data.map.county_fips, z: data.map.spatial_access_pcp_per_10k, text: data.map.county.map((c, i) => `${c}, ${data.map.state[i]}`), colorscale: AURORA_SCALE.slice().reverse(), marker: { line: { color: "rgba(15,23,42,0.7)", width: 0.25 } }, colorbar: { title: { text: "PCP/10k" }, thickness: 12 } }],
+    [baseTrace, ...buildSelectedCountyTraces(geo, data.map.county_fips, isSingleState)],
     baseLayout({
       margin: { l: 8, r: 8, t: 8, b: 8 },
       extra: {
         dragmode: "pan",
-        geo: bounds
-          ? {
-              scope: "north america",
-              projection: { type: "mercator" },
-              lonaxis: { range: bounds.lonRange },
-              lataxis: { range: bounds.latRange },
-              showland: true,
-              landcolor: "#0b1326",
-              showsubunits: true,
-              subunitcolor: "rgba(148,163,184,0.24)",
-              bgcolor: "rgba(0,0,0,0)",
-            }
-          : { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" },
+        uirevision: `${state.scope}-${state.mapResetSeq.sp}`,
+        geo: geoLayout,
       },
     }),
     MAP_PLOT_CFG
@@ -1239,33 +1376,48 @@ async function renderAllocationMap(forceReset = false) {
   if (!data) return;
   const geo = await ensureGeojson();
   const sm = data.selected_map;
-  const bounds = state.scope === "ALL" ? null : computeGeoBounds(geo, sm.county_fips);
+  const isSingleState = state.scope !== "ALL";
+  const bounds = isSingleState ? computeGeoBounds(geo, sm.county_fips) : null;
+  if (forceReset) state.mapResetSeq.al += 1;
   const scopeChanged = state.lastAlMapScope !== state.scope;
   state.lastAlMapScope = state.scope;
+  const geoLayout =
+    state.scope === "ALL"
+      ? { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" }
+      : bounds
+        ? {
+            scope: "north america",
+            projection: { type: "mercator" },
+            lonaxis: { range: bounds.lonRange },
+            lataxis: { range: bounds.latRange },
+            showland: true,
+            landcolor: "#0b1326",
+            showsubunits: true,
+            subunitcolor: "rgba(148,163,184,0.20)",
+            bgcolor: "rgba(0,0,0,0)",
+          }
+        : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" };
+  if (!forceReset && !scopeChanged) preserveCurrentGeoView("chart-al-map", geoLayout);
   const plotFn = forceReset || scopeChanged ? Plotly.newPlot : Plotly.react;
+  const baseTrace = {
+    type: "choropleth",
+    geojson: geo,
+    locations: sm.county_fips,
+    z: sm.access_burden_score_raw,
+    text: sm.county.map((c, i) => `${c}, ${sm.state[i]}`),
+    colorscale: AURORA_SCALE,
+    marker: { line: { color: "#03050a", width: isSingleState ? 0.85 : 0.45 } },
+    colorbar: { title: { text: "Need" }, thickness: 11 },
+  };
   await plotFn(
     "chart-al-map",
-    [{ type: "choropleth", geojson: geo, locations: sm.county_fips, z: sm.access_burden_score_raw, text: sm.county.map((c, i) => `${c}, ${sm.state[i]}`), colorscale: AURORA_SCALE, marker: { line: { color: "#03050a", width: 0.4 } }, colorbar: { title: { text: "Need" }, thickness: 11 } }],
+    [baseTrace, ...buildSelectedCountyTraces(geo, sm.county_fips, isSingleState)],
     baseLayout({
       margin: { l: 8, r: 8, t: 8, b: 8 },
       extra: {
         dragmode: "pan",
-        geo:
-          state.scope === "ALL"
-            ? { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" }
-            : bounds
-              ? {
-                  scope: "north america",
-                  projection: { type: "mercator" },
-                  lonaxis: { range: bounds.lonRange },
-                  lataxis: { range: bounds.latRange },
-                  showland: true,
-                  landcolor: "#0b1326",
-                  showsubunits: true,
-                  subunitcolor: "rgba(148,163,184,0.20)",
-                  bgcolor: "rgba(0,0,0,0)",
-                }
-              : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" },
+        uirevision: `${state.scope}-${state.mapResetSeq.al}`,
+        geo: geoLayout,
       },
     }),
     MAP_PLOT_CFG
@@ -1399,10 +1551,19 @@ async function switchTab(tabId) {
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabId}`));
 
   await ensureTabLoaded(tabId);
-  if (tabId === "explore" && state.selectedFips && state.countySpotlight?.county_fips !== state.selectedFips) {
-    await loadCountySpotlight(state.selectedFips);
-  } else if (tabId === "spatial" && state.desiredBorderState && state.spatialData?.kpis?.border_state !== state.desiredBorderState) {
-    await loadSpatial();
+  if (tabId === "explore" && state.selectedFips) {
+    if (state.countySpotlight?.county_fips !== state.selectedFips) {
+      await loadCountySpotlight(state.selectedFips);
+    }
+    await renderExplorerMap(false);
+  } else if (tabId === "spatial") {
+    if (state.desiredBorderState && state.spatialData?.kpis?.border_state !== state.desiredBorderState) {
+      await loadSpatial();
+    } else if (state.spatialData) {
+      await renderSpatialMap(false);
+    }
+  } else if (tabId === "allocation" && state.allocData) {
+    await renderAllocationMap(false);
   }
   highlightSelectedRows();
   updateFocusBar();

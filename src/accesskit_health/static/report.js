@@ -67,6 +67,29 @@ function rethemeTrace(rawTrace, idx, styleMode, geojson, divId) {
   const colorScale = reverseForSupply ? PRINT_TEAL_SCALE : PRINT_COLOR_SCALE;
   const activeScale = isMono ? monoScale : colorScale;
 
+  if (rawTrace.meta?.isHighlight) {
+    const ink = isMono ? "#0f172a" : "#b91c1c";
+    if (t.type === "choropleth") {
+      t.geojson = existingGeo || geojson;
+      t.showscale = false;
+      t.colorscale = [
+        [0, isMono ? "rgba(15,23,42,0.14)" : "rgba(185,28,28,0.14)"],
+        [1, isMono ? "rgba(15,23,42,0.14)" : "rgba(185,28,28,0.14)"],
+      ];
+      t.marker = { ...(t.marker || {}), line: { color: ink, width: 2.6 } };
+      return t;
+    }
+    if (t.type === "scattergeo") {
+      if (rawTrace.meta.kind === "ring") {
+        t.marker = { ...(t.marker || {}), color: ink, line: { color: ink, width: 2.2 } };
+      } else {
+        t.marker = { ...(t.marker || {}), color: ink, line: { color: "#ffffff", width: 2.0 } };
+        t.textfont = { ...(t.textfont || {}), color: ink };
+      }
+      return t;
+    }
+  }
+
   if (t.type === "choropleth") {
     t.geojson = existingGeo || geojson;
     t.colorscale = activeScale;
