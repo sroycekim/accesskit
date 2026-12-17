@@ -463,7 +463,7 @@ def create_app(cache_dir: Path | None = None) -> Starlette:
         idx = STATIC_DIR / "index.html"
         if not idx.exists():
             return responses.PlainTextResponse("AccessKit frontend assets missing.", status_code=500)
-        return responses.FileResponse(idx)
+        return responses.FileResponse(idx, headers={"Cache-Control": "no-cache"})
 
     async def api_plotly_js(_request: Request) -> responses.Response:
         import plotly

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=0.5.1" />
   <script src="/api/plotly.js"></script>
 </head>
 <body>
@@ -20,7 +20,7 @@
         <div>
           <div class="brand-row">
             <span class="brand-name">accesskit-health</span>
-            <span class="version-pill" id="version-badge">v0.5.0</span>
+            <span class="version-pill" id="version-badge">v0.5.1</span>
           </div>
           <div class="brand-tagline">Open-Source U.S. Healthcare Access, Forecasting &amp; Equity Observatory</div>
         </div>
@@ -150,7 +150,7 @@
           <div class="card-head">
             <div>
               <h2>Geographic Access Burden &amp; Shortage Atlas</h2>
-              <p class="card-sub">Scroll wheel zoom is disabled for smooth page scrolling. Click any county to inspect, or click Reset View to restore framing.</p>
+              <p class="card-sub">Drag to pan, scroll or click + / − to zoom, click any county to inspect, or click Reset View to restore framing.</p>
             </div>
             <div class="card-actions">
               <select id="exp-map-layer" class="glass-select"
@@ -166,9 +166,15 @@
                 <option value="ghlth_pct">Fair / Poor Health (%)</option>
                 <option value="hpsa_per_100k">PC HPSA Designations / 100k</option>
               </select>
-              <button id="btn-reset-exp-map" class="btn-subtle" type="button"
-                data-tip-title="Reset Map View"
-                data-tip="Restore the map zoom and pan back to the default National USA or selected State bounds.">Reset View</button>
+              <div class="map-zoom-group" role="group" aria-label="Explorer Map Zoom">
+                <button id="btn-zin-exp-map" class="btn-subtle btn-zoom" type="button" title="Zoom In"
+                  data-tip-title="Zoom In" data-tip="Zoom closer into county boundaries on the map.">+</button>
+                <button id="btn-zout-exp-map" class="btn-subtle btn-zoom" type="button" title="Zoom Out"
+                  data-tip-title="Zoom Out" data-tip="Zoom out toward wider state or national framing.">−</button>
+                <button id="btn-reset-exp-map" class="btn-subtle" type="button"
+                  data-tip-title="Reset Map View"
+                  data-tip="Restore the map zoom and pan back to the default National USA or selected State bounds.">Reset View</button>
+              </div>
             </div>
           </div>
           <div id="chart-exp-map" class="plot-box tall"></div>
@@ -496,9 +502,13 @@
               <h2>CONUS Spatial PCP Accessibility (per 10k)</h2>
               <p class="card-sub" id="sp-supply-note">Loading workforce source...</p>
             </div>
-            <button id="btn-reset-sp-map" class="btn-subtle" type="button"
-              data-tip-title="Reset Spatial Map"
-              data-tip="Reset zoom and pan back to the contiguous U.S. view.">Reset View</button>
+            <div class="map-zoom-group" role="group" aria-label="Spatial Map Zoom">
+              <button id="btn-zin-sp-map" class="btn-subtle btn-zoom" type="button" title="Zoom In">+</button>
+              <button id="btn-zout-sp-map" class="btn-subtle btn-zoom" type="button" title="Zoom Out">−</button>
+              <button id="btn-reset-sp-map" class="btn-subtle" type="button"
+                data-tip-title="Reset Spatial Map"
+                data-tip="Reset zoom and pan back to the contiguous U.S. view.">Reset View</button>
+            </div>
           </div>
           <div id="chart-sp-map" class="plot-box tall"></div>
         </article>
@@ -586,11 +596,15 @@
           <div class="card-head">
             <div>
               <h2>Robust MILP Selected Priority Counties</h2>
-              <p class="card-sub">Counties chosen by uncertainty-penalized MILP under active budget &amp; equity floor.</p>
+              <p class="card-sub">Drag to pan, scroll or click + / − to zoom, or click Reset View to restore framing.</p>
             </div>
-            <button id="btn-reset-al-map" class="btn-subtle" type="button"
-              data-tip-title="Reset Allocation Map"
-              data-tip="Restore zoom and pan back to the default Geography Scope framing.">Reset View</button>
+            <div class="map-zoom-group" role="group" aria-label="Allocation Map Zoom">
+              <button id="btn-zin-al-map" class="btn-subtle btn-zoom" type="button" title="Zoom In">+</button>
+              <button id="btn-zout-al-map" class="btn-subtle btn-zoom" type="button" title="Zoom Out">−</button>
+              <button id="btn-reset-al-map" class="btn-subtle" type="button"
+                data-tip-title="Reset Allocation Map"
+                data-tip="Restore zoom and pan back to the default Geography Scope framing.">Reset View</button>
+            </div>
           </div>
           <div id="chart-al-map" class="plot-box med"></div>
         </article>
@@ -609,6 +623,21 @@
 
     <!-- TAB 6: CSV & RISK LAB -->
     <section id="tab-lab" class="tab-panel">
+      <div class="privacy-callout" role="note" aria-label="Data Privacy and PHI Warning">
+        <div class="privacy-head">
+          <strong>CRITICAL DATA PRIVACY &amp; MEDICAL RECORD POLICY</strong>
+          <span id="privacy-host-badge" class="privacy-host-pill">Checking host...</span>
+        </div>
+        <div class="privacy-grid">
+          <div>
+            <strong>Public / Synthetic Data Only:</strong> Exploring public U.S. federal datasets (CDC PLACES, HRSA HPSA/MUA, CHR&amp;R) or synthetic teaching data works identically in either local or cloud-hosted environments.
+          </div>
+          <div>
+            <strong>Sensitive Patient / Medical CSVs (PHI · PII · HIPAA):</strong> <u>NEVER upload confidential, patient-level, or identifiable medical CSVs to any public or third-party cloud server.</u> Always run <code>accesskit-health web</code> (or offline CLI <code>accesskit-health analyze</code>) <strong>strictly locally on your own computer</strong> (<code>127.0.0.1</code>), where uploaded CSVs remain on your device, run in an ephemeral temp directory deleted right after scoring, and never leave your machine.
+          </div>
+        </div>
+      </div>
+
       <div class="bento-grid cols-12">
         <article class="bento-card span-5">
           <div class="card-head">
@@ -700,6 +729,46 @@
           <p class="method-prose">Compare Greedy vs. Robust MILP budgets in <strong>Allocation</strong>, or upload custom de-identified resident/area CSVs locally inside <strong>CSV &amp; Risk Lab</strong>.</p>
         </article>
       </div>
+
+      <article class="bento-card links-hub-card" style="margin-bottom: 1rem;">
+        <div class="card-head">
+          <div>
+            <h2>Official Links, Distribution &amp; Local Installation</h2>
+            <p class="card-sub">Direct links to the source repository, PyPI package, technical docs, and local execution commands.</p>
+          </div>
+        </div>
+        <div class="links-hub-grid">
+          <a class="doc-link-pill" href="https://github.com/sroycekim/accesskit" target="_blank" rel="noopener">GitHub Repository →</a>
+          <a class="doc-link-pill" href="https://pypi.org/project/accesskit-health/" target="_blank" rel="noopener">PyPI: accesskit-health →</a>
+          <a class="doc-link-pill" href="https://github.com/sroycekim/accesskit/releases" target="_blank" rel="noopener">Releases &amp; Changelog →</a>
+          <a class="doc-link-pill" href="https://github.com/sroycekim/accesskit/blob/main/docs/usage.md" target="_blank" rel="noopener">Usage &amp; Install Guide →</a>
+          <a class="doc-link-pill" href="https://github.com/sroycekim/accesskit/blob/main/docs/methods.md" target="_blank" rel="noopener">Methods &amp; Formulas →</a>
+          <a class="doc-link-pill" href="https://github.com/sroycekim/accesskit/blob/main/docs/data-schema.md" target="_blank" rel="noopener">CSV Data Schema →</a>
+          <a class="doc-link-pill" href="https://github.com/sroycekim/accesskit/blob/main/docs/faq.md" target="_blank" rel="noopener">FAQ →</a>
+          <a class="doc-link-pill" href="https://github.com/sroycekim/accesskit/blob/main/CITATION.cff" target="_blank" rel="noopener">Citation (CFF) →</a>
+        </div>
+        <div class="install-cmd-grid">
+          <div class="install-cmd-box">
+            <span class="ctrl-lbl">1-Line Zero-Install (uvx)</span>
+            <code>uvx --from "accesskit-health[web]" accesskit-health web</code>
+          </div>
+          <div class="install-cmd-box">
+            <span class="ctrl-lbl">Standard Local Web Observatory</span>
+            <code>pip install "accesskit-health[web]" &amp;&amp; accesskit-health web</code>
+          </div>
+          <div class="install-cmd-box">
+            <span class="ctrl-lbl">Python Library + CLI Only</span>
+            <code>pip install accesskit-health  # import accesskit_health</code>
+          </div>
+          <div class="install-cmd-box">
+            <span class="ctrl-lbl">Docker Container (Port 8509)</span>
+            <code>docker build -t accesskit-health . &amp;&amp; docker run -p 8509:8509 accesskit-health</code>
+          </div>
+        </div>
+        <div class="privacy-callout compact">
+          <strong>Local vs. Cloud Hosting Rule:</strong> Public federal data exploration is safe anywhere, including cloud deployments. However, <strong>sensitive clinical, patient-level, or organization CSVs must ONLY be analyzed locally on your own machine</strong> via <code>accesskit-health web</code> (<code>127.0.0.1</code>) or offline CLI <code>accesskit-health analyze</code>—never on a public cloud server.
+        </div>
+      </article>
 
       <article class="bento-card" style="margin-bottom: 1rem;">
         <div class="card-head">
@@ -798,6 +867,6 @@
     <div id="ak-tooltip-body" class="ak-tooltip-body"></div>
   </div>
 
-  <script type="module" src="/static/app.js"></script>
+  <script type="module" src="/static/app.js?v=0.5.1"></script>
 </body>
 </html>

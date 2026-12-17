@@ -1,5 +1,5 @@
 // accesskit-health Standalone Frontend Controller
-import { initReportController } from "./report.js";
+import { initReportController } from "./report.js?v=0.5.1";
 
 const AURORA_SCALE = [
   [0.0, "#0b1e44"],
@@ -123,7 +123,70 @@ function baseLayout(opts = {}) {
 }
 
 const PLOT_CFG = { responsive: true, displayModeBar: false };
-const MAP_PLOT_CFG = { responsive: true, displayModeBar: false, scrollZoom: false };
+const MAP_PLOT_CFG = { responsive: true, displayModeBar: false, scrollZoom: true };
+
+function computeGeoBounds(geojson, locations) {
+  if (!geojson?.features?.length || !locations?.length) return null;
+  const fipsSet = new Set(locations.map((f) => String(f).padStart(5, "0")));
+  let minLo = Infinity, maxLo = -Infinity, minLa = Infinity, maxLa = -Infinity;
+  const walk = (coords) => {
+    if (!Array.isArray(coords)) return;
+    if (typeof coords[0] === "number" && typeof coords[1] === "number") {
+      const lo = coords[0];
+      const la = coords[1];
+      if (lo <= 0 && lo >= -180 && la >= 15 && la <= 75) {
+        if (lo < minLo) minLo = lo;
+        if (lo > maxLo) maxLo = lo;
+        if (la < minLa) minLa = la;
+        if (la > maxLa) maxLa = la;
+      }
+      return;
+    }
+    for (const c of coords) walk(c);
+  };
+  for (const feat of geojson.features) {
+    const id = String(feat.id ?? feat.properties?.FIPS ?? "").padStart(5, "0");
+    if (fipsSet.has(id)) walk(feat.geometry?.coordinates);
+  }
+  if (!Number.isFinite(minLo) || !Number.isFinite(minLa)) return null;
+  const padLo = Math.max(0.25, (maxLo - minLo) * 0.12);
+  const padLa = Math.max(0.20, (maxLa - minLa) * 0.12);
+  return { lonRange: [minLo - padLo, maxLo + padLo], latRange: [minLa - padLa, maxLa + padLa] };
+}
+
+function zoomGeoMap(divId, factor) {
+  const el = $(divId);
+  if (!el || !el._fullLayout?.geo) return;
+  const geo = el._fullLayout.geo;
+  if (geo.projection?.type === "mercator" && Array.isArray(geo.lonaxis?.range) && Array.isArray(geo.lataxis?.range)) {
+    const [lo0, lo1] = geo.lonaxis.range.map(Number);
+    const [la0, la1] = geo.lataxis.range.map(Number);
+    const midLo = (lo0 + lo1) / 2;
+    const midLa = (la0 + la1) / 2;
+    const hLo = Math.max(0.08, Math.min(45, (lo1 - lo0) / (2 * factor)));
+    const hLa = Math.max(0.06, Math.min(30, (la1 - la0) / (2 * factor)));
+    Plotly.relayout(divId, {
+      "geo.lonaxis.range": [midLo - hLo, midLo + hLo],
+      "geo.lataxis.range": [midLa - hLa, midLa + hLa],
+    });
+    return;
+  }
+  const cur = Number(geo.projection?.scale || 1);
+  const next = Math.max(1, Math.min(14, Number((cur * factor).toFixed(2))));
+  Plotly.relayout(divId, { "geo.projection.scale": next });
+}
+
+function initPrivacyHostBanner() {
+  const badge = $("privacy-host-badge");
+  if (!badge) return;
+  const host = (window.location.hostname || "").toLowerCase();
+  const isLocal = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  badge.classList.toggle("local", isLocal);
+  badge.classList.toggle("remote", !isLocal);
+  badge.textContent = isLocal
+    ? `LOCAL SESSION (${host}) · FILES STAY ON THIS MACHINE`
+    : `REMOTE HOST (${host || "cloud"}) · DO NOT UPLOAD SENSITIVE MEDICAL DATA HERE`;
+}
 
 async function fetchJson(url, opts) {
   const r = await fetch(url, opts);
@@ -596,13 +659,31 @@ async function renderExplorerMap(forceReset = false) {
     hovertemplate: "<b>%{text}</b><br>Value: %{z:.1f}<br><i>Click to inspect county</i><extra></extra>",
   };
 
+  const bounds = state.scope === "ALL" ? null : computeGeoBounds(geo, m.county_fips);
   const geoLayout =
     state.scope === "ALL"
       ? { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" }
-      : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" };
+      : bounds
+        ? {
+            scope: "north america",
+            projection: { type: "mercator" },
+            lonaxis: { range: bounds.lonRange },
+            lataxis: { range: bounds.latRange },
+            showland: true,
+            landcolor: "#0b1326",
+            showlakes: true,
+            lakecolor: "#03050a",
+            showsubunits: true,
+            subunitcolor: "rgba(148,163,184,0.20)",
+            countrycolor: "rgba(148,163,184,0.20)",
+            bgcolor: "rgba(0,0,0,0)",
+          }
+        : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" };
 
-  const layout = baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: false, geo: geoLayout } });
-  const plotFn = forceReset ? Plotly.newPlot : Plotly.react;
+  const layout = baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: "pan", geo: geoLayout } });
+  const scopeChanged = state.lastExpMapScope !== state.scope;
+  state.lastExpMapScope = state.scope;
+  const plotFn = forceReset || scopeChanged ? Plotly.newPlot : Plotly.react;
   await plotFn("chart-exp-map", [trace], layout, MAP_PLOT_CFG);
 
   wirePlotClick("chart-exp-map", (pt) => pt?.location);
@@ -1020,7 +1101,7 @@ async function renderSpatialMap(forceReset = false) {
   await plotFn(
     "chart-sp-map",
     [{ type: "choropleth", geojson: geo, locations: data.map.county_fips, z: data.map.spatial_access_pcp_per_10k, text: data.map.county.map((c, i) => `${c}, ${data.map.state[i]}`), colorscale: AURORA_SCALE.slice().reverse(), marker: { line: { color: "rgba(15,23,42,0.7)", width: 0.25 } }, colorbar: { title: { text: "PCP/10k" }, thickness: 12 } }],
-    baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: false, geo: { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" } } }),
+    baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: "pan", geo: { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" } } }),
     MAP_PLOT_CFG
   );
   wirePlotClick("chart-sp-map", (pt) => pt?.location);
@@ -1042,7 +1123,7 @@ async function loadSpatial() {
     $("sp-state").value = data.kpis.border_state;
   }
 
-  $("sp-supply-note").textContent = `Workforce source: ${data.supply_source} · Scroll zoom disabled; click Reset View to restore CONUS framing.`;
+  $("sp-supply-note").textContent = `Workforce source: ${data.supply_source} · Drag to pan, scroll or click + / − to zoom, click any county to inspect.`;
   $("sp-bar-title").textContent = `${data.kpis.border_state} Border Truncation — Top 15 Shifted`;
   renderKpis("sp-kpis", [
     { label: `${data.kpis.border_state} Counties`, value: data.kpis.n_counties.toLocaleString(), sub: "CONUS centroid model", tip: "Counties inside the selected border-effect state." },
@@ -1089,18 +1170,33 @@ async function renderAllocationMap(forceReset = false) {
   if (!data) return;
   const geo = await ensureGeojson();
   const sm = data.selected_map;
-  const plotFn = forceReset ? Plotly.newPlot : Plotly.react;
+  const bounds = state.scope === "ALL" ? null : computeGeoBounds(geo, sm.county_fips);
+  const scopeChanged = state.lastAlMapScope !== state.scope;
+  state.lastAlMapScope = state.scope;
+  const plotFn = forceReset || scopeChanged ? Plotly.newPlot : Plotly.react;
   await plotFn(
     "chart-al-map",
     [{ type: "choropleth", geojson: geo, locations: sm.county_fips, z: sm.access_burden_score_raw, text: sm.county.map((c, i) => `${c}, ${sm.state[i]}`), colorscale: AURORA_SCALE, marker: { line: { color: "#03050a", width: 0.4 } }, colorbar: { title: { text: "Need" }, thickness: 11 } }],
     baseLayout({
       margin: { l: 8, r: 8, t: 8, b: 8 },
       extra: {
-        dragmode: false,
+        dragmode: "pan",
         geo:
           state.scope === "ALL"
             ? { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" }
-            : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" },
+            : bounds
+              ? {
+                  scope: "north america",
+                  projection: { type: "mercator" },
+                  lonaxis: { range: bounds.lonRange },
+                  lataxis: { range: bounds.latRange },
+                  showland: true,
+                  landcolor: "#0b1326",
+                  showsubunits: true,
+                  subunitcolor: "rgba(148,163,184,0.20)",
+                  bgcolor: "rgba(0,0,0,0)",
+                }
+              : { scope: "usa", fitbounds: "locations", visible: false, bgcolor: "rgba(0,0,0,0)" },
       },
     }),
     MAP_PLOT_CFG
@@ -1292,8 +1388,16 @@ function wireEvents() {
   });
 
   $("btn-reset-exp-map").addEventListener("click", () => renderExplorerMap(true));
+  $("btn-zin-exp-map").addEventListener("click", () => zoomGeoMap("chart-exp-map", 1.45));
+  $("btn-zout-exp-map").addEventListener("click", () => zoomGeoMap("chart-exp-map", 1 / 1.45));
+
   $("btn-reset-sp-map").addEventListener("click", () => renderSpatialMap(true));
+  $("btn-zin-sp-map").addEventListener("click", () => zoomGeoMap("chart-sp-map", 1.45));
+  $("btn-zout-sp-map").addEventListener("click", () => zoomGeoMap("chart-sp-map", 1 / 1.45));
+
   $("btn-reset-al-map").addEventListener("click", () => renderAllocationMap(true));
+  $("btn-zin-al-map").addEventListener("click", () => zoomGeoMap("chart-al-map", 1.45));
+  $("btn-zout-al-map").addEventListener("click", () => zoomGeoMap("chart-al-map", 1 / 1.45));
 
   $("picker-state").addEventListener("change", () => {
     const st = $("picker-state").value;
@@ -1478,6 +1582,7 @@ function wireEvents() {
 
 (async () => {
   initTooltipEngine();
+  initPrivacyHostBanner();
   wireEvents();
   initReportController({ state, ensureTabLoaded });
   await initBootstrap();

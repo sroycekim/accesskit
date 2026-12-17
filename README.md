@@ -211,7 +211,7 @@ If you use accesskit in your work, please cite it — see
 [CITATION.cff](https://github.com/sroycekim/accesskit/blob/main/CITATION.cff):
 
 > Kim, D. H. (2026). *accesskit: Open-source healthcare-access
-> analytics toolkit* (Version 0.5.0) [Software]. MIT License.
+> analytics toolkit* (Version 0.5.1) [Software]. MIT License.
 > ORCID: 0009-0009-2727-6545.
 
 ## License

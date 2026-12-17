@@ -362,7 +362,7 @@ function buildFooter() {
 
 async function buildTabOrDossierHtml(scopeMode, styleMode, state, ensureTabLoaded) {
   const geo = state.geojson;
-  const version = state.bootstrap?.version || "0.5.0";
+  const version = state.bootstrap?.version || "0.5.1";
   const nowStr = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
   const scopeLabel = state.scope === "ALL" ? "National (48 States + DC)" : `State: ${state.scope}`;
   const engineLabel = state.mode === "strict" ? "Strict v0.4 (Unrounded + NaN-Preserved)" : "Legacy v0.3 (Baseline Audit)";

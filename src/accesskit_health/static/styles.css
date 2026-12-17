@@ -46,10 +46,7 @@ html, body {
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  background:
-    radial-gradient(52% 42% at 10% 0%, rgba(56, 189, 248, 0.14) 0%, transparent 70%),
-    radial-gradient(45% 36% at 92% 4%, rgba(168, 85, 247, 0.12) 0%, transparent 70%),
-    radial-gradient(40% 35% at 50% 100%, rgba(16, 185, 129, 0.08) 0%, transparent 70%);
+  background: radial-gradient(55% 38% at 50% 0%, rgba(56, 189, 248, 0.08) 0%, transparent 72%);
 }
 
 /* Top Command Navbar */
@@ -90,9 +87,7 @@ html, body {
   font-size: 1.28rem;
   font-weight: 700;
   letter-spacing: -0.03em;
-  background: linear-gradient(90deg, #f8fafc 0%, #38bdf8 60%, #a855f7 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--ink);
 }
 
 .version-pill {
@@ -143,8 +138,8 @@ html, body {
 
 .nav-pill.active {
   color: #03050a;
-  background: linear-gradient(135deg, #38bdf8, #818cf8);
-  box-shadow: 0 4px 16px -4px rgba(56, 189, 248, 0.55);
+  background: var(--cyan);
+  box-shadow: 0 2px 12px -4px rgba(56, 189, 248, 0.45);
 }
 
 .global-controls {
@@ -504,7 +499,7 @@ html, body {
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border);
-  border-top: 2px solid var(--cyan);
+  border-top: 2px solid rgba(56, 189, 248, 0.52);
   border-radius: var(--radius);
   padding: 0.9rem 1.05rem;
   transition: border-color 0.2s ease, transform 0.2s ease;
@@ -515,10 +510,12 @@ html, body {
   transform: translateY(-1px);
 }
 
-.kpi-card.emerald { border-top-color: var(--emerald); }
-.kpi-card.violet { border-top-color: var(--violet); }
-.kpi-card.amber { border-top-color: var(--amber); }
-.kpi-card.crimson { border-top-color: var(--crimson); }
+.kpi-card.emerald,
+.kpi-card.violet,
+.kpi-card.amber,
+.kpi-card.crimson {
+  border-top-color: rgba(56, 189, 248, 0.52);
+}
 
 .kpi-lbl {
   font-size: 0.72rem;
@@ -726,20 +723,32 @@ input[type="range"] {
 
 /* Buttons */
 .btn-glow {
-  border: none;
+  border: 1px solid rgba(56, 189, 248, 0.55);
   border-radius: 10px;
-  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  background: #0284c7;
   color: #f8fafc;
   font-family: 'Plus Jakarta Sans', sans-serif;
   font-size: 0.78rem;
   font-weight: 600;
   padding: 0.45rem 0.85rem;
   cursor: pointer;
-  box-shadow: 0 6px 20px -6px rgba(14, 165, 233, 0.65);
-  transition: transform 0.15s ease, filter 0.15s ease;
+  transition: background 0.15s ease, transform 0.15s ease;
 }
 
-.btn-glow:hover { transform: translateY(-1px); filter: brightness(1.08); }
+.btn-glow:hover { transform: translateY(-1px); background: #0369a1; }
+
+.map-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.btn-zoom {
+  padding: 0.38rem 0.65rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.88rem;
+  line-height: 1;
+}
 
 .btn-subtle {
   display: inline-flex;
@@ -819,9 +828,11 @@ table.ak-table tbody tr.selected-row td { color: var(--ink); font-weight: 600; }
   padding: 0.88rem 1rem;
 }
 
-.action-card.imm { border-left-color: var(--crimson); }
-.action-card.near { border-left-color: var(--cyan); }
-.action-card.long { border-left-color: var(--emerald); }
+.action-card.imm,
+.action-card.near,
+.action-card.long {
+  border-left-color: rgba(56, 189, 248, 0.65);
+}
 
 .action-top {
   display: flex;
@@ -919,6 +930,109 @@ code {
   text-decoration: none;
 }
 .inline-link:hover { text-decoration: underline; }
+
+/* Privacy Policy Banner & Official Links Hub */
+.privacy-callout {
+  background: rgba(245, 158, 11, 0.10);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  border-left: 4px solid #f59e0b;
+  border-radius: 12px;
+  padding: 0.85rem 1.05rem;
+  margin-bottom: 1rem;
+  color: #fef3c7;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.privacy-callout.compact {
+  margin-top: 0.85rem;
+  margin-bottom: 0;
+  padding: 0.68rem 0.92rem;
+}
+
+.privacy-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.55rem;
+  color: #fde68a;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 0.88rem;
+  letter-spacing: 0.03em;
+}
+
+.privacy-host-pill {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.70rem;
+  font-weight: 600;
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.privacy-host-pill.local {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.48);
+}
+
+.privacy-host-pill.remote {
+  color: #fecaca;
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.55);
+}
+
+.privacy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.links-hub-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.doc-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.42rem 0.78rem;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #bae6fd;
+  text-decoration: none;
+  font-size: 0.79rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.doc-link-pill:hover {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--ink);
+}
+
+.install-cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.install-cmd-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  background: rgba(7, 12, 24, 0.78);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.58rem 0.75rem;
+}
 
 /* Interactive Glossary */
 .glossary-controls {
@@ -1039,7 +1153,7 @@ code {
   .kpi-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .slider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .span-8, .span-7, .span-6, .span-5, .span-4 { grid-column: span 12; }
-  .bento-grid.cols-4, .bento-grid.cols-3, .bento-grid.cols-2, .glossary-grid { grid-template-columns: 1fr; }
+  .bento-grid.cols-4, .bento-grid.cols-3, .bento-grid.cols-2, .glossary-grid, .privacy-grid, .install-cmd-grid { grid-template-columns: 1fr; }
   .mini-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

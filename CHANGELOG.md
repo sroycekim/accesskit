@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.1 — 2026-12-17
+- **Interactive Map Zoom/Pan Restored (`index.html`, `app.js`)**:
+  Re-enabled drag-panning (`dragmode: "pan"`), scroll-wheel zoom (`scrollZoom: true`),
+  and explicit `+` / `−` / `Reset View` zoom controls on Explorer, Spatial 2SFCA,
+  and Allocation maps.
+- **Unified UI Chrome Palette (`styles.css`)**:
+  Removed multi-color rainbow KPI card top borders, gradient brand text, and
+  multi-hue chrome accents so the workspace shell uses one clean unified accent
+  while keeping all Plotly visualizations vivid.
+- **PHI Local-Only Policy Highlight & Official Links Hub (`index.html`, `app.js`)**:
+  Added a prominent public-vs-PHI local privacy banner with live host detection
+  (`LOCAL SESSION` vs. `REMOTE HOST`) in CSV & Risk Lab and Guide & Glossary, plus
+  clickable official repository, PyPI, documentation, schema, and install links.
+
 ## 0.5.0 — 2026-12-17
 - **Collision-Free Package Namespace (`src/accesskit_health/`)**:
   Renamed the importable Python package from `accesskit` to `accesskit_health`

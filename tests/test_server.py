@@ -119,6 +119,9 @@ def test_server_endpoints_end_to_end(monkeypatch, tmp_path):
         assert b"county-search" in body_idx
         assert b"btn-county-search" in body_idx
         assert b"focus-county-bar" in body_idx
+        assert b"btn-zin-exp-map" in body_idx
+        assert b"privacy-host-badge" in body_idx
+        assert b"docs/usage.md" in body_idx
 
         st_rep, _, body_rep = await _asgi_call(app, "GET", "/static/report.js")
         assert st_rep == 200
