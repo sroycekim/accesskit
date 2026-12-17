@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.3 — 2026-12-17
+- Added a publication-grade **A4 Editorial Print Report** builder
+  (`src/accesskit/static/report.js` + `@media print` A4 stylesheet) accessible
+  via the top-bar **Print A4** control across every analytical workspace as well
+  as a combined **Executive Dossier** mode.
+- Supports both **Monochrome B&W** (default grayscale + distinct line/hatch
+  encodings for laser printing) and **Editorial Color** on crisp white A4 paper,
+  rendering 2x-resolution vector snapshots (`Plotly.toImage`) of every live
+  chart, map, KPI grid, action playbook, and top priority county table.
+
 ## 0.4.2 — 2026-12-17
 - Standalone web observatory UX improvements (`accesskit.server` static UI):
   disabled accidental scroll-wheel zoom on Plotly county choropleths and added

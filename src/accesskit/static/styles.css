@@ -243,6 +243,24 @@ html, body {
   border-color: rgba(56, 189, 248, 0.45);
 }
 
+.report-btn {
+  border: 1px solid rgba(248, 250, 252, 0.28);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.28rem 0.72rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.report-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.16);
+}
+
 .live-status {
   display: inline-flex;
   align-items: center;
@@ -910,4 +928,394 @@ code {
   .span-8, .span-7, .span-6, .span-5, .span-4 { grid-column: span 12; }
   .bento-grid.cols-4, .bento-grid.cols-3, .bento-grid.cols-2, .glossary-grid { grid-template-columns: 1fr; }
   .mini-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* =========================================================================
+   A4 Editorial Print Report Preview & @media print Stylesheet
+   ========================================================================= */
+.report-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(3, 5, 10, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  flex-direction: column;
+}
+
+.report-modal.open {
+  display: flex;
+}
+
+.report-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  padding: 0.72rem 1.4rem;
+  background: rgba(10, 15, 29, 0.96);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.report-toolbar-left, .report-toolbar-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.report-toolbar-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.report-viewport {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.4rem 1rem 2.5rem;
+}
+
+.a4-sheet {
+  width: 210mm;
+  max-width: calc(100vw - 2rem);
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 14mm 15mm 16mm;
+  background: #ffffff;
+  color: #111827;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 10pt;
+  line-height: 1.42;
+  border-radius: 4px;
+  box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.85);
+}
+
+.a4-loading {
+  padding: 2.5rem 1rem;
+  text-align: center;
+  color: #4b5563;
+  font-size: 10.5pt;
+}
+
+.a4-masthead {
+  border-top: 3px solid #111827;
+  border-bottom: 1px solid #d1d5db;
+  padding: 10px 0 12px;
+  margin-bottom: 14px;
+}
+
+.a4-mast-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.a4-kicker {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.5pt;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #4b5563;
+}
+
+.a4-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.5pt;
+  font-weight: 600;
+  color: #111827;
+  border: 1px solid #9ca3af;
+  border-radius: 3px;
+  padding: 1px 6px;
+}
+
+.a4-title {
+  margin: 0;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 16pt;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+
+.a4-subtitle {
+  margin: 4px 0 10px;
+  font-size: 9pt;
+  color: #374151;
+}
+
+.a4-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.a4-meta-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.a4-meta-k {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7pt;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7280;
+}
+
+.a4-meta-v {
+  font-size: 8.5pt;
+  font-weight: 600;
+  color: #111827;
+}
+
+.a4-sec {
+  margin-bottom: 14px;
+}
+
+.a4-h2 {
+  margin: 0 0 8px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #111827;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 10.5pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #0f172a;
+}
+
+.a4-note {
+  margin: 0 0 6px;
+  font-size: 8.2pt;
+  color: #4b5563;
+}
+
+.a4-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.a4-kpi-card {
+  border: 1px solid #d1d5db;
+  border-top: 2px solid #111827;
+  padding: 6px 8px;
+  background: #f9fafb;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.a4-sheet.editorial-color .a4-kpi-card {
+  border-top-color: #0369a1;
+}
+
+.a4-kpi-lbl {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 6.8pt;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #4b5563;
+}
+
+.a4-kpi-val {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 12pt;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 2px 0 1px;
+}
+
+.a4-kpi-sub {
+  font-size: 7.5pt;
+  color: #4b5563;
+}
+
+.a4-fig-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.a4-figure {
+  margin: 0;
+  border: 1px solid #d1d5db;
+  padding: 6px;
+  background: #ffffff;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.a4-figure.full {
+  grid-column: span 2;
+}
+
+.a4-fig-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.a4-figcaption {
+  margin-top: 5px;
+  padding-top: 4px;
+  border-top: 1px solid #e5e7eb;
+  font-size: 8pt;
+  color: #1f2937;
+}
+
+.a4-figcaption span {
+  color: #6b7280;
+}
+
+.a4-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.2pt;
+}
+
+.a4-table th {
+  text-align: left;
+  padding: 5px 6px;
+  border-bottom: 1.5px solid #111827;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.2pt;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #111827;
+}
+
+.a4-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #e5e7eb;
+  color: #1f2937;
+  vertical-align: top;
+}
+
+.a4-table th.num, .a4-table td.num {
+  text-align: right;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.a4-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.a4-actions {
+  display: grid;
+  gap: 6px;
+}
+
+.a4-action-item {
+  border: 1px solid #d1d5db;
+  border-left: 3px solid #111827;
+  padding: 6px 9px;
+  background: #ffffff;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.a4-sheet.editorial-color .a4-action-item {
+  border-left-color: #0369a1;
+}
+
+.a4-action-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 3px;
+  font-size: 9pt;
+  color: #0f172a;
+}
+
+.a4-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 7.2pt;
+  color: #374151;
+  border: 1px solid #d1d5db;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.a4-action-body {
+  font-size: 8.2pt;
+  color: #374151;
+  line-height: 1.38;
+}
+
+.a4-action-body code {
+  color: #111827;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  font-size: 7.5pt;
+}
+
+.a4-footer {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid #9ca3af;
+  font-size: 7.5pt;
+  color: #4b5563;
+  line-height: 1.4;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 12mm 13mm 14mm 13mm;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .bg-grid, .bg-aurora, .topbar, .shell, #ak-tooltip, .report-toolbar {
+    display: none !important;
+  }
+
+  .report-modal.open {
+    position: static !important;
+    display: block !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .report-viewport {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .a4-sheet {
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .a4-table thead {
+    display: table-header-group;
+  }
 }

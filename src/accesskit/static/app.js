@@ -1,4 +1,5 @@
 // accesskit-health Standalone Frontend Controller
+import { initReportController } from "./report.js";
 
 const AURORA_SCALE = [
   [0.0, "#0b1e44"],
@@ -58,9 +59,14 @@ const state = {
   geojson: null,
   bootstrap: null,
   exploreData: null,
+  countySpotlight: null,
   forecastData: null,
+  uncertaintyData: null,
   spatialData: null,
   allocData: null,
+  labData: null,
+  labLabel: "",
+  glossaryItems: GLOSSARY_ITEMS,
   loadedTabs: new Set(),
 };
 
@@ -474,6 +480,7 @@ function renderExplorerRight() {
 async function loadCountySpotlight(fips) {
   if (!fips) return;
   const d = await fetchJson(`/api/county/${encodeURIComponent(fips)}?state=${state.scope}&mode=${state.mode}`);
+  state.countySpotlight = d;
   $("radar-county-title").textContent = `${d.county}, ${d.state} (${d.county_fips}) — 360° Fingerprint`;
 
   if (d.radar.length >= 3) {
@@ -743,6 +750,7 @@ function syncCountySelectionQuiet(fips) {
 async function loadUncertainty() {
   const url = `/api/uncertainty?state=${state.scope}&n_sim=${$("unc-nsim").value}&corr=${$("unc-corr").value}&weight=${$("unc-weight").value}&budget_k=${state.budgetK}`;
   const data = await fetchJson(url);
+  state.uncertaintyData = data;
   const s = data.summary;
   renderKpis("unc-kpis", [
     { label: "Median Rank IQR", value: s.median_rank_iqr.toFixed(1), sub: `Across ${s.n_counties.toLocaleString()} counties`, tip: "Median interquartile range of simulated county ranks across Monte Carlo draws." },
@@ -913,6 +921,8 @@ async function loadAllocation() {
 // Tab 6: Custom CSV & Risk Lab
 // ---------------------------------------------------------------------------
 async function renderLabOutput(data, label) {
+  state.labData = data;
+  state.labLabel = label;
   $("lab-result-label").textContent = label;
   const k = data.kpis;
   const m = data.model_metrics;
@@ -959,17 +969,21 @@ async function runLabSynthetic() {
 // ---------------------------------------------------------------------------
 // Tab Navigation & Event Wiring
 // ---------------------------------------------------------------------------
-async function switchTab(tabId) {
-  state.tab = tabId;
-  document.querySelectorAll(".nav-pill").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
-  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabId}`));
-
+async function ensureTabLoaded(tabId) {
   if (tabId === "explore" && !state.loadedTabs.has("explore")) await loadExplorer();
   else if (tabId === "forecast" && !state.loadedTabs.has("forecast")) await loadForecast();
   else if (tabId === "uncertainty" && !state.loadedTabs.has("uncertainty")) await loadUncertainty();
   else if (tabId === "spatial" && !state.loadedTabs.has("spatial")) await loadSpatial();
   else if (tabId === "allocation" && !state.loadedTabs.has("allocation")) await loadAllocation();
   else if (tabId === "lab" && !state.loadedTabs.has("lab")) await runLabSynthetic();
+}
+
+async function switchTab(tabId) {
+  state.tab = tabId;
+  document.querySelectorAll(".nav-pill").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabId}`));
+
+  await ensureTabLoaded(tabId);
 
   requestAnimationFrame(() => {
     document.querySelectorAll(`#tab-${tabId} .plot-box`).forEach((el) => {
@@ -1121,6 +1135,7 @@ function wireEvents() {
 (async () => {
   initTooltipEngine();
   wireEvents();
+  initReportController({ state, ensureTabLoaded });
   await initBootstrap();
   await loadExplorer();
 })();

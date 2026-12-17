@@ -159,7 +159,7 @@ licensed, and runs entirely on your machine.
 | `accesskit.spatial` | Geodesic/travel-time 2SFCA & E2SFCA spatial accessibility and administrative border-effect diagnostics |
 | `accesskit.allocation` | Exact & uncertainty-penalized MILP resource-allocation scenarios with subgroup equity constraints |
 | `accesskit.forecast` | 1/2/5/10-year damped Empirical-Bayes trajectory forecasting, backtesting, exact additive driver attribution, hold-out outcome XAI, and readiness-checked action playbooks |
-| `accesskit.server` | Standalone Starlette + Plotly.js multi-workspace web observatory (`python -m accesskit.server`) |
+| `accesskit.server` | Standalone Starlette + Plotly.js multi-workspace web observatory with A4 editorial print reports (`python -m accesskit.server`) |
 | `accesskit.viz` | Report charts: travel burden, shortage by area, care gaps, calibration, county rankings |
 | `accesskit.maps` | Dark-mode national hero map, state tile cartogram, measure small multiples, interactive plotly choropleth (`[maps]` extra) |
 | `accesskit.io` | Validated loading of your own residents/areas/providers CSVs |
@@ -207,7 +207,7 @@ If you use accesskit in your work, please cite it — see
 [CITATION.cff](https://github.com/sroycekim/accesskit/blob/main/CITATION.cff):
 
 > Kim, D. H. (2026). *accesskit: Open-source healthcare-access
-> analytics toolkit* (Version 0.4.2) [Software]. MIT License.
+> analytics toolkit* (Version 0.4.3) [Software]. MIT License.
 > ORCID: 0009-0009-2727-6545.
 
 ## License

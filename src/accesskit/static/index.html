@@ -20,7 +20,7 @@
         <div>
           <div class="brand-row">
             <span class="brand-name">accesskit-health</span>
-            <span class="version-pill" id="version-badge">v0.4.2</span>
+            <span class="version-pill" id="version-badge">v0.4.3</span>
           </div>
           <div class="brand-tagline">Open-Source U.S. Healthcare Access, Forecasting &amp; Equity Observatory</div>
         </div>
@@ -83,6 +83,10 @@
         <button id="toggle-hints" class="hints-btn active" type="button" aria-pressed="true"
           data-tip-title="Hover Explanations"
           data-tip="Toggle these delayed hover explanation popups ON or OFF across all controls, metrics, and charts.">Hints: ON</button>
+
+        <button id="btn-a4-report" class="report-btn" type="button"
+          data-tip-title="A4 Formal Report"
+          data-tip="Generate a clean, A4 print-optimized editorial report (Monochrome B&amp;W or Editorial Color) for the current tab or a full Executive Dossier, ready to print or save as PDF.">Print A4</button>
 
         <span class="live-status" id="fusion-badge"
           data-tip-title="Live Federal Data Fusion"
@@ -714,6 +718,30 @@
       </div>
     </footer>
   </main>
+
+  <div id="a4-report-modal" class="report-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="A4 Print Report Preview">
+    <div class="report-toolbar">
+      <div class="report-toolbar-left">
+        <span class="report-toolbar-title">A4 Editorial Report Builder</span>
+        <span class="mono-pill accent" id="a4-report-status">Ready</span>
+      </div>
+      <div class="report-toolbar-ctrls">
+        <div class="segmented" role="group" aria-label="Report Scope">
+          <button type="button" class="seg-btn active" data-report-scope="tab">Current Tab</button>
+          <button type="button" class="seg-btn" data-report-scope="executive">Executive Dossier</button>
+        </div>
+        <div class="segmented" role="group" aria-label="Report Palette">
+          <button type="button" class="seg-btn active" data-report-style="mono">Monochrome B&amp;W</button>
+          <button type="button" class="seg-btn" data-report-style="color">Editorial Color</button>
+        </div>
+        <button type="button" id="btn-a4-print" class="btn-glow">Print / Save A4 PDF</button>
+        <button type="button" id="btn-a4-close" class="btn-subtle">Close</button>
+      </div>
+    </div>
+    <div class="report-viewport">
+      <article id="a4-report-sheet" class="a4-sheet"></article>
+    </div>
+  </div>
 
   <div id="ak-tooltip" class="ak-tooltip" role="tooltip" aria-hidden="true">
     <div id="ak-tooltip-title" class="ak-tooltip-title"></div>
