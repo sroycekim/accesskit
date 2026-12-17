@@ -1,220 +1,156 @@
-# accesskit
+# accesskit-health
 
-<!-- Badges
 [![PyPI](https://img.shields.io/pypi/v/accesskit-health.svg)](https://pypi.org/project/accesskit-health/)
 [![Python](https://img.shields.io/pypi/pyversions/accesskit-health.svg)](https://pypi.org/project/accesskit-health/)
-**Live web app:** https://accesskit.streamlit.app/
-
+[![CI](https://github.com/sroycekim/accesskit/actions/workflows/ci.yml/badge.svg)](https://github.com/sroycekim/accesskit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/sroycekim/accesskit/blob/main/LICENSE)
--->
 
-**Open-source healthcare-access analytics — rank every U.S. county in
-CDC PLACES by access burden, or zoom into any state, from public data
-to a charted, mapped report in one command. No API key, no data
-preparation.**
+**Open-source, local-first U.S. healthcare access observatory, uncertainty-aware screening benchmark, 1–10 year trajectory forecaster, and equity-constrained allocation toolkit.**
 
-Millions of people — especially in rural and underserved communities —
-live far from primary care, face long travel times, and miss preventive
-care that would catch disease early. The analytics to find those gaps
-are standard in public health but usually locked inside proprietary
-pipelines or one-off spreadsheets. accesskit makes them open,
-reproducible, and usable by anyone.
+Automatically fuses **five keyless U.S. federal datasets** — CDC PLACES 2025 (with 95% confidence bounds), CDC PLACES 2020–2025 6-wave longitudinal panel, HRSA Tri-Discipline HPSAs (Primary Care, Mental Health, Dental) & MUA/P, and County Health Rankings & Roadmaps 2024–2025 — across **2,956+ U.S. counties**, or scores your own resident and clinic CSVs **100% locally** with zero external data transmission.
 
-![National access-burden map](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/national_access_map.png)
+---
 
-*Real output: `accesskit national` — 2,956 counties in CDC PLACES
-joined with HRSA shortage-area designations, ranked nationally with
-dark-mode maps, a state tile cartogram, and an interactive
-choropleth.*
+## Interactive Web Observatory Showcase (`v0.5.2`)
 
-![State tile cartogram](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/state_tile_cartogram.png)
+### 1. National & Single-State Explorer (`Explorer`)
+Interactive U.S. and tight Mercator single-state choropleth maps (pan, scroll/button zoom, click-to-inspect), population-weighted state burden treemap or within-state score histogram, 360° percentile radar, CDC PLACES 95% CI error-bar comparisons, and a live `Strict v0.4` vs. `Legacy v0.3` deterministic audit.
 
-## Who is this for?
+![accesskit-health Explorer Observatory](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/observatory_explorer.png)
 
-- **Public health departments** prioritizing outreach, mobile clinics,
-  or shortage-area applications across counties
-- **Researchers** studying access, equity, and preventive-care gaps
-  who want a reproducible baseline pipeline
-- **Students and instructors** learning health-services analytics on
-  synthetic data with known ground truth, then real public data
-- **Nonprofits and community organizations** building the evidence
-  case for where need is greatest
-- **Data scientists** who need calibrated, fairness-checked
-  missed-care risk models instead of a bare AUC
+### 2. 1–10 Year Forecasting, Counterfactual Policy Levers & Clinical XAI
+Damped Empirical-Bayes trajectory projections anchored seamlessly to current scores, counterfactual policy lever simulation (`Policy Δ`), exact additive driver decomposition waterfalls (`residual < 10⁻⁹`), hold-out `HistGradientBoostingRegressor` clinical outcome XAI (Medicare preventable hospital stays, life expectancy, premature death), and readiness-checked action playbooks.
 
-## Quickstart (under 5 minutes)
+![1–10 Year Forecasting and Explainable Driver Attribution](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/observatory_forecast_xai.png)
 
-### Real county data — zero preparation
+### 3. Publication-Grade A4 Editorial Print Reports (`Print A4`)
+One-click **Monochrome B&W** (grayscale + dash-encoded series for laser printers) and **Editorial Color** A4 reports for any workspace or combined **Executive Dossier**, exportable cleanly via browser Print / Save PDF.
 
-```bash
-pip install accesskit-health
-accesskit national              # every county in CDC PLACES, ranked + mapped
-accesskit county --state CA     # or any single state: TX, NY, WA, ...
-accesskit county --state all    # same as `accesskit national`
-```
+![A4 Monochrome Editorial Dossier Print Preview](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/observatory_a4_report.png)
 
-Downloads CDC PLACES county health measures and HRSA primary-care
-shortage-area designations, joins them, and writes a report with
-maps, charts, ranked county/state tables, and CSVs. The national run
-covers 2,956 counties in 48 states + DC (Kentucky and Pennsylvania
-are absent from the CDC PLACES 2025 release) and takes seconds once
-downloads are cached in `~/.cache/accesskit`. No API key. Raw
-tables too:
+---
 
-```bash
-accesskit fetch places --state all  # CDC PLACES, all counties
-accesskit fetch hrsa --state all    # HRSA shortage areas, all counties
-accesskit fetch panel               # CDC PLACES 2020-2025 longitudinal panel
-accesskit fetch hrsa-multi          # HRSA PC + MH + DH + MUA/P multi-discipline
-accesskit fetch chrr                # County Health Rankings 2024-2025 matrix
-accesskit fetch all                 # All five federal datasets in one command
-accesskit fetch acs --state CA      # Census ACS (free API key required)
-```
+## Installation & Local Launch Options
 
-### Synthetic demo — learn safely
-
-```bash
-accesskit demo                  # full report on synthetic data
-```
-
-![Care gaps by subgroup](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/care_gaps.png)
-
-### Your own data
-
-```bash
-accesskit analyze --residents-csv residents.csv --areas-csv areas.csv
-```
-
-Only a few columns are required — see
-[docs/data-schema.md](https://github.com/sroycekim/accesskit/blob/main/docs/data-schema.md).
-
-### Web observatory — local install & launch options
-
-Everything runs locally on your own machine (`http://127.0.0.1:8509`) with zero data uploaded:
+Everything runs locally on your own machine (`http://127.0.0.1:8509`) with zero API keys required for federal data:
 
 | Install Option | Command | What You Get |
 |---|---|---|
-| **Zero-install 1-line run (`uvx`)** | `uvx --from "accesskit-health[web]" accesskit-health web` | Launches the 7-tab observatory and opens your browser automatically with no permanent install |
-| **Standard Local Web App (Recommended)** | `pip install "accesskit-health[web]"` then `accesskit-health web` | Lightweight Starlette + Plotly.js web observatory, live county search, 1–10Y forecasts, and A4 PDF print reports (`--no-browser` for headless) |
-| **Core Library & CLI Only** | `pip install accesskit-health` | Python package (`import accesskit_health`) + `accesskit-health` CLI without web server extras |
-| **Full Suite (incl. Streamlit)** | `pip install "accesskit-health[all]"` | Everything above plus optional Streamlit (`streamlit run app.py`) and Matplotlib report exports |
+| **Zero-install 1-line launch (`uvx`)** | `uvx --from "accesskit-health[web]" accesskit-health web` | Launches the 7-workspace web observatory and opens your browser automatically with no permanent install |
+| **Standard Local Web App (Recommended)** | `pip install "accesskit-health[web]"` then `accesskit-health web` | Lightweight Starlette + Plotly.js web observatory (`--no-browser` and `--port` supported) |
+| **Core Python Library & CLI Only** | `pip install accesskit-health` | Importable Python toolkit (`import accesskit_health`) + `accesskit-health` CLI without web server extras |
+| **Full Suite (incl. Streamlit)** | `pip install "accesskit-health[all]"` | Everything above plus Streamlit (`streamlit run app.py`) and Matplotlib/Plotly exports |
 | **Docker Container** | `docker build -t accesskit-health . && docker run -p 8509:8509 accesskit-health` | Reproducible containerized web observatory on port `8509` |
 | **Latest GitHub `main`** | `pip install "accesskit-health[web] @ git+https://github.com/sroycekim/accesskit.git"` | Unreleased development snapshot directly from GitHub |
 
-For headless servers, pass `accesskit-health web --host 0.0.0.0 --port 8509 --no-browser`. To load a Streamlit runtime instead, run `streamlit run app.py`. Everything runs locally; zero user data leave your computer.
+> [!IMPORTANT]
+> **Local-First Privacy Policy (Public vs. Sensitive Clinical CSVs)**
+>
+> - **Public / Synthetic Data:** Exploring U.S. federal datasets (CDC PLACES, HRSA HPSA/MUA, CHR&R) or synthetic cohorts works safely in both local and hosted setups.
+> - **Sensitive Medical / Patient CSVs (PHI / PII / HIPAA):** **Never upload confidential, patient-level, or identifiable healthcare records to any public or third-party cloud server.** Always run `accesskit-health web` (at `127.0.0.1`) or the offline CLI (`accesskit-health analyze`) **strictly locally on your own computer**, where uploaded CSVs run inside an ephemeral temporary directory deleted immediately after scoring and never leave your device.
 
-### Python API (`import accesskit_health`)
+---
 
-*(Renamed from `import accesskit` to `import accesskit_health` in `v0.5.0` to eliminate top-level namespace collision with the unrelated Rust/UI screen-reader package `AccessKit`.)*
+## Seven Integrated Workspaces
+
+1. **Explorer** — Multi-agency U.S. & state choropleths (`+`/`−`/`Reset View`), nationwide county autocomplete search, cascading `State + County` picker, `Strict v0.4` vs. `Legacy v0.3` audit, and 360° county profiles.
+2. **Forecast & XAI** — 1 / 2 / 5 / 10-year damped Empirical-Bayes projections with 2023 walk-forward backtests, interactive policy levers, exact additive waterfalls, hold-out clinical outcome XAI, and broadband/rural readiness-checked playbooks.
+3. **Uncertainty Audit** — DerSimonian-Laird Empirical Bayes shrinkage and 500-draw Monte Carlo rank stability (`Rank IQR`, Top-K selection frequency, `MCSE`, Empirical Copula, Dirichlet, and Leave-One-Out sensitivity).
+4. **Spatial 2SFCA** — Geodesic 2SFCA & E2SFCA primary-care accessibility with Gaussian/stepped-zone distance decay and cross-border state-line truncation diagnostics.
+5. **Budget Allocation** — Benchmarks Greedy, Cost-Benefit, Exact MILP, and Uncertainty-Penalized Robust MILP (`scipy.optimize.milp`) under explicit rural/small-county equity floors.
+6. **CSV & Risk Lab** — Calibrated missed preventive-care modeling (`LogisticRegression` / `HistGradientBoosting`, Platt/Isotonic calibration, `ROC-AUC`, `Brier`, `ECE`) and subgroup fairness tables.
+7. **Guide & Glossary** — Searchable 20-term methodological glossary, hover-hint toggle, federal data fusion ledger, official documentation links, and authorship details.
+
+---
+
+## Quickstart: CLI & Python API (`import accesskit_health`)
+
+*(Renamed from `import accesskit` to `import accesskit_health` in `v0.5.0+` to guarantee zero top-level namespace collision with the unrelated Rust UI accessibility project `AccessKit`.)*
+
+### Command-Line Workflows
+
+```bash
+accesskit-health web                      # launch 7-tab local browser observatory
+accesskit-health national                 # rank & map all 2,956 U.S. counties
+accesskit-health county --state MA        # single-state report & tables
+accesskit-health fetch all                # download & cache all 5 federal datasets
+accesskit-health demo                     # seeded 8,000-resident synthetic pipeline
+accesskit-health analyze --residents-csv residents.csv --areas-csv areas.csv
+```
+
+![National access-burden map](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/national_access_map.png)
+
+### Python API
 
 ```python
-from accesskit_health import county_access_table, national_access_table, state_summary
+from accesskit_health import (
+    fetch_all_public_data,
+    national_access_table,
+    county_access_table,
+    state_summary,
+    project_county_trajectories,
+    explain_county_drivers,
+)
 
-us = national_access_table()          # 2,956 counties, national ranks
-print(us[["national_rank", "county", "state", "access_burden_score"]].head())
-print(state_summary(us).head())       # population-weighted state rollup
-ca = county_access_table("CA")        # single state, within-state ranks
+bundle = fetch_all_public_data()          # CDC PLACES, panel, HRSA PC/MH/DH+MUA, CHR&R
+us = national_access_table()              # deterministic Strict v0.4 ranking (2,956 counties)
+print(state_summary(us).head())           # NaN-safe population-weighted state summary
+
+fc = project_county_trajectories(us, history_panel=bundle["places_panel"])
+drivers = explain_county_drivers(us, "01051")  # exact additive decomposition (residual < 1e-9)
 ```
 
 ```python
-from accesskit_health import (CommunityConfig, generate_community,
-                              shortage_score, care_gap_rates,
-                              build_feature_matrix, train_baseline)
+from accesskit_health import (
+    CommunityConfig,
+    generate_community,
+    shortage_score,
+    care_gap_rates,
+    build_feature_matrix,
+    train_baseline,
+)
 
 community = generate_community(CommunityConfig(n_residents=8000, seed=42))
-print(shortage_score(community["areas"], community["residents"]).head())
-print(care_gap_rates(community["residents"], by="insurance"))
-
-X, y = build_feature_matrix(community)       # label: missed preventive care
+X, y = build_feature_matrix(community)
 result = train_baseline(X, y, model_type="gradient_boosting")
-print(result["metrics"])                      # ROC-AUC, Brier, precision@decile...
+print(result["metrics"])
 ```
 
-## Use cases
+---
 
-| Question | accesskit answer |
+## Modules Inside
+
+| Module | Role |
 |---|---|
-| Which counties in our state face the worst access burden? | `accesskit county --state XX` ranked table + charts |
-| How does every U.S. county rank, and where are the national hotspots? | `accesskit national` — hero map, tile cartogram, interactive choropleth, state rollup |
-| Where are the federally designated shortage areas? | HRSA HPSA counts/scores joined to every county |
-| How large are preventive-care gaps by insurance or sex? | Care-gap rates with group sizes and travel medians |
-| Who is most likely to miss preventive care, for outreach? | Calibrated risk model, precision@top-decile, subgroup checks |
-| I have resident-level data but no pipeline | `accesskit analyze` on two CSVs |
-| I need teaching data with realistic access gradients | Seeded synthetic community generator |
+| `accesskit_health.public_data` | Automated keyless loaders (`fetch_places`, `fetch_places_panel`, `fetch_hrsa_hpsa`, `fetch_hrsa_multidiscipline`, `fetch_chrr`, `fetch_all_public_data`), deterministic `strict` vs. `legacy` county ranking, `select_top_k`, and `state_summary` |
+| `accesskit_health.forecast` | 1/2/5/10-year damped Empirical-Bayes trajectory forecasting, walk-forward backtests, exact additive driver attribution, hold-out clinical outcome XAI, and readiness-checked action playbooks |
+| `accesskit_health.uncertainty` | DerSimonian-Laird Empirical Bayes shrinkage and Monte Carlo CI / Empirical Copula / weight / leave-one-out rank-stability audits |
+| `accesskit_health.validation` | External Medicare claims capture enrichment, Benjamini-Hochberg FDR control, LOSO and spatial-block cross-validation |
+| `accesskit_health.spatial` | Geodesic/travel-time 2SFCA & E2SFCA spatial accessibility and administrative border-truncation diagnostics |
+| `accesskit_health.allocation` | Exact & uncertainty-penalized MILP resource allocation under subgroup equity floors |
+| `accesskit_health.server` | Standalone Starlette + Uvicorn + Plotly.js web observatory backend (`accesskit-health web`) and A4 print report builder |
+| `accesskit_health.models` & `fairness` | Calibrated missed-care modeling, ECE, calibration slope/intercept, and subgroup equity tables |
+| `accesskit_health.metrics`, `io`, `synthetic`, `viz`, `maps`, `cli` | Shortage scoring, validated local CSV loading, seeded synthetic cohorts, Matplotlib/Plotly visuals, and CLI entry points |
 
-Compared with ad-hoc spreadsheets, accesskit is reproducible
-(seeded, versioned, tested), transparent (every score formula is
-documented in [docs/methods.md](https://github.com/sroycekim/accesskit/blob/main/docs/methods.md)), and
-fairness-aware by default (calibration and subgroup performance in
-every report). Compared with proprietary platforms, it is free, MIT
-licensed, and runs entirely on your machine.
-
-## What's inside
-
-| Module | What it does |
-|---|---|
-| `accesskit_health.public_data` | One-click loaders for CDC PLACES (single-wave & 6-wave longitudinal panel), HRSA PC/MH/DH HPSA + MUA/P, CHR&R 2024–2025, and Census ACS (`fetch_all_public_data`) |
-| `accesskit_health.synthetic` | Seeded synthetic community generator: areas, providers, residents with access barriers and preventive-care uptake |
-| `accesskit_health.metrics` | Provider ratios, travel-time burden, transparent shortage-area scoring, care-gap rates, feature matrix |
-| `accesskit_health.models` | Logistic-regression and gradient-boosting baselines, ROC-AUC / average precision / Brier / precision@top-decile, calibration tables |
-| `accesskit_health.fairness` | Subgroup prevalence, discrimination, calibration gap, Brier, ECE, missing-group and small-sample flags |
-| `accesskit_health.uncertainty` | DerSimonian-Laird Empirical Bayes shrinkage and Monte Carlo CI / weight / leave-one-out rank-stability analysis |
-| `accesskit_health.validation` | Independent external outcome capture, Benjamini-Hochberg FDR, LOSO and spatial-block cross-validation |
-| `accesskit_health.spatial` | Geodesic/travel-time 2SFCA & E2SFCA spatial accessibility and administrative border-effect diagnostics |
-| `accesskit_health.allocation` | Exact & uncertainty-penalized MILP resource-allocation scenarios with subgroup equity constraints |
-| `accesskit_health.forecast` | 1/2/5/10-year damped Empirical-Bayes trajectory forecasting, backtesting, exact additive driver attribution, hold-out outcome XAI, and readiness-checked action playbooks |
-| `accesskit_health.server` | Standalone Starlette + Plotly.js multi-workspace web observatory with live county search, cross-tab sync & A4 editorial print reports (`accesskit-health web`) |
-| `accesskit_health.viz` | Report charts: travel burden, shortage by area, care gaps, calibration, county rankings |
-| `accesskit_health.maps` | Dark-mode national hero map, state tile cartogram, measure small multiples, interactive plotly choropleth (`[maps]` extra) |
-| `accesskit_health.io` | Validated loading of your own residents/areas/providers CSVs |
-| `accesskit_health.cli` | `web` / `demo` / `analyze` / `fetch` / `county` / `national` one-command workflows |
-| `app.py` | Seven-tab Streamlit workbench for `[all]` deployments |
+---
 
 ## Documentation
 
-- [Usage guide](https://github.com/sroycekim/accesskit/blob/main/docs/usage.md) — every command and entry point
-- [Data schema](https://github.com/sroycekim/accesskit/blob/main/docs/data-schema.md) — CSV columns and public tables
-- [Methods note](https://github.com/sroycekim/accesskit/blob/main/docs/methods.md) — score formulas, limitations,
-  responsible use
-- [FAQ](https://github.com/sroycekim/accesskit/blob/main/docs/faq.md) — API keys, privacy, caching, citation
+- [Usage & Install Guide](https://github.com/sroycekim/accesskit/blob/main/docs/usage.md) — CLI commands, launch options, and Python API
+- [CSV Data Schema](https://github.com/sroycekim/accesskit/blob/main/docs/data-schema.md) — custom CSV columns and public data fields
+- [Methods Note](https://github.com/sroycekim/accesskit/blob/main/docs/methods.md) — scoring formulas, Empirical Bayes, 2SFCA, MILP, and limitations
+- [FAQ](https://github.com/sroycekim/accesskit/blob/main/docs/faq.md) — API keys, local privacy, caching, and namespace details
 
-## Design principles
+## Responsible Use
 
-- **Public benefit first.** Access analytics should not require a
-  proprietary platform. Score weights are explicit and adaptable,
-  never a black box.
-- **Real data, zero prep.** Public datasets load in one command;
-  synthetic data and a bundled public sample cover offline use.
-- **Calibration and fairness are not optional.** Every report includes
-  calibration by risk decile and subgroup performance, because outreach
-  decisions affect real communities.
-- **Local and private.** Downloads are public data, cached locally.
-  Your data never leave your machine. Nothing phones home.
-
-## Caveats
-
-accesskit is a research and education toolkit, not a medical device.
-CDC PLACES values are modeled estimates with uncertainty; HRSA
-designations reflect federal criteria and application history;
-synthetic-data performance does not transfer automatically to any real
-population. Validate locally, review subgroup results, and involve
-community, clinical, and privacy governance before operational use.
-See [docs/methods.md](https://github.com/sroycekim/accesskit/blob/main/docs/methods.md).
-
-## Contributing
-
-See [CONTRIBUTING.md](https://github.com/sroycekim/accesskit/blob/main/CONTRIBUTING.md). Issues and pull requests welcome.
+`accesskit-health` is an exploratory research, screening-audit, and decision-support platform — not a clinical medical device or an official federal HRSA designation. CDC PLACES values are modeled BRFSS estimates with uncertainty, HRSA HPSA designations reflect federal criteria and application history, and counterfactual/XAI modules represent screening sensitivity and predictive associations rather than causal claims.
 
 ## Citation
 
-If you use accesskit in your work, please cite it — see
-[CITATION.cff](https://github.com/sroycekim/accesskit/blob/main/CITATION.cff):
+If you use `accesskit-health` in research or public-health operations, please cite [CITATION.cff](https://github.com/sroycekim/accesskit/blob/main/CITATION.cff):
 
-> Kim, D. H. (2026). *accesskit: Open-source healthcare-access
-> analytics toolkit* (Version 0.5.2) [Software]. MIT License.
-> ORCID: 0009-0009-2727-6545.
+> Kim, D. H. (2026). *accesskit-health: Open-source healthcare-access analytics toolkit* (Version 0.5.2) [Software]. MIT License. ORCID: [0009-0009-2727-6545](https://orcid.org/0009-0009-2727-6545).
 
 ## License
 
-MIT — see [LICENSE](https://github.com/sroycekim/accesskit/blob/main/LICENSE). Public data remain under their
-providers' terms (CDC PLACES, HRSA, U.S. Census Bureau).
+MIT — see [LICENSE](https://github.com/sroycekim/accesskit/blob/main/LICENSE). Integrated public datasets remain under their respective federal/institutional open data terms (CDC PLACES, HRSA, U.S. Census Bureau, County Health Rankings & Roadmaps).
