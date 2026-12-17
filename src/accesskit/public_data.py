@@ -94,7 +94,7 @@ def fetch_places(state: str = "all", measures: list[str] | None = None,
     """CDC PLACES county measures, one row per county.
 
     ``state`` is a state abbreviation or ``"all"`` for every U.S.
-    county in CDC PLACES (2,957 counties in the
+    county in CDC PLACES (2,956 counties in the
     2025 release; modeled measures are not available for every
     county-equivalent). No API key needed. The national table is cached
     as CSV under ``~/.cache/accesskit`` after the first download;
@@ -438,7 +438,7 @@ def county_access_table(state: str = "all",
     """Real county access table: CDC PLACES joined with HRSA HPSA.
 
     ``state`` is a state abbreviation, or ``"all"`` for every U.S.
-    county in CDC PLACES (2,957 counties in the
+    county in CDC PLACES (2,956 counties in the
     2025 release; modeled measures are not available for every
     county-equivalent). Adds a transparent ``access_burden_score``
     (0-100, higher = worse): equal-weighted percentile ranks of

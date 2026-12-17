@@ -87,7 +87,7 @@ Only a few columns are required — see
 ### Web app (no coding)
 
 ```bash
-pip install "accesskit[app]"
+pip install "accesskit-health[app]"
 streamlit run app.py
 ```
 
@@ -147,7 +147,11 @@ licensed, and runs entirely on your machine.
 | `accesskit.synthetic` | Seeded synthetic community generator: areas, providers, residents with access barriers and preventive-care uptake |
 | `accesskit.metrics` | Provider ratios, travel-time burden, transparent shortage-area scoring, care-gap rates, feature matrix |
 | `accesskit.models` | Logistic-regression and gradient-boosting baselines, ROC-AUC / average precision / Brier / precision@top-decile, calibration tables |
-| `accesskit.fairness` | Subgroup prevalence, discrimination, and calibration-gap evaluation |
+| `accesskit.fairness` | Subgroup prevalence, discrimination, calibration gap, Brier, ECE, missing-group and small-sample flags |
+| `accesskit.uncertainty` | DerSimonian-Laird Empirical Bayes shrinkage and Monte Carlo CI / weight / leave-one-out rank-stability analysis |
+| `accesskit.validation` | Independent external outcome capture, Benjamini-Hochberg FDR, LOSO and spatial-block cross-validation |
+| `accesskit.spatial` | Geodesic/travel-time 2SFCA & E2SFCA spatial accessibility and administrative border-effect diagnostics |
+| `accesskit.allocation` | Exact & uncertainty-penalized MILP resource-allocation scenarios with subgroup equity constraints |
 | `accesskit.viz` | Report charts: travel burden, shortage by area, care gaps, calibration, county rankings |
 | `accesskit.maps` | Dark-mode national hero map, state tile cartogram, measure small multiples, interactive plotly choropleth (`[maps]` extra) |
 | `accesskit.io` | Validated loading of your own residents/areas/providers CSVs |
@@ -195,7 +199,7 @@ If you use accesskit in your work, please cite it — see
 [CITATION.cff](https://github.com/sroycekim/accesskit/blob/main/CITATION.cff):
 
 > Kim, D. H. (2026). *accesskit: Open-source healthcare-access
-> analytics toolkit* (Version 0.3.0) [Software]. MIT License.
+> analytics toolkit* (Version 0.4.0) [Software]. MIT License.
 > ORCID: 0009-0009-2727-6545.
 
 ## License

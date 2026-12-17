@@ -13,5 +13,4 @@
 | **Phase 6** | Constrained/robust MILP allocation (`allocation.py`), >=95% core module coverage (97% total), clean wheel build, JOSS & empirical manuscript drafts | **Completed (Local)** | Commits `941c44f`, `dd751ba`, and Stage 6c commit |
 
 ## Pending Approval-Gated Items
-- Reconciling version discrepancy (`pyproject.toml` `0.3.1` vs `__init__.py` / `CITATION.cff` / `README.md` `0.3.0`) and fixing `accesskit[app]`/`accesskit[viz]` package extra names across docs before any release.
-- Remote `git push`, GitHub PR/release creation, PyPI publication, or journal submission (strictly held for explicit user authorization).
+- Merging to `main`, publishing GitHub Release / PyPI distribution (`accesskit-health`), minting Zenodo DOI, or submitting JOSS/empirical manuscripts (held per user instruction).

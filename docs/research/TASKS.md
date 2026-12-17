@@ -10,7 +10,8 @@
 - [x] Modules A–E implementation & real-data validation (`uncertainty.py`, `validation.py`, `spatial.py`, `allocation.py`).
 - [x] 97% total / 95%–100% core computation module coverage, local CI workflow, clean-venv wheel verification, and JOSS + empirical manuscript drafts.
 
+- [x] Packaging & metadata alignment (`0.4.0` across `pyproject.toml`, `__init__.py`, `CITATION.cff`, `README.md`, `CHANGELOG.md`, `accesskit-health[...]` extras, `2,956` county count, and `[all]` optional dependency tests).
+
 ## Remaining User-Approval-Gated Tasks
-1. **Packaging/Metadata Alignment:** Reconcile `pyproject.toml` (`0.3.1`) vs `__init__.py` / `CITATION.cff` / `README.md` (`0.3.0`), fix `accesskit[app]`/`accesskit[viz]` doc references -> `accesskit-health[...]`, and harmonize county-count notes (`2,956` in CDC PLACES 2025 excluding national `US` summary row).
-2. **External Release / Publication:** Merge to `main`, push to GitHub, publish release/PyPI, mint Zenodo DOI, or submit JOSS/empirical manuscripts only upon explicit user approval.
-3. **Optional Extras & Cross-OS CI:** Run optional `[app,maps]` (`streamlit`, `plotly`) tests and verify Linux/Windows runners once CI is pushed.
+1. **External Release / Publication:** Merge to `main`, publish GitHub Release / PyPI package, mint Zenodo DOI, or submit JOSS/empirical manuscripts only upon explicit user authorization.
+2. **Cross-OS CI Verification:** Confirm Ubuntu Linux & macOS GitHub Actions CI passes after pushing branch `research/accesskit-audit-20261216`.

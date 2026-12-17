@@ -274,3 +274,20 @@ def test_models_io_fairness_spatial_validation_allocation_edge_branches(tmp_path
         allocate_resources(small, budget=5.0, need_col="need", cost_col="cost", min_group_budget_share={"rural": 0.5})
     with pytest.raises(ValueError):
         exhaustive_optimal_allocation(pd.DataFrame({"county_fips": [str(i) for i in range(19)], "need": np.ones(19), "cost": np.ones(19)}), budget=5.0, need_col="need", cost_col="cost")
+
+
+def test_version_and_metadata_aligned():
+    import re
+    from pathlib import Path
+    import accesskit
+
+    root = Path(__file__).resolve().parent.parent
+    pyproject_text = (root / "pyproject.toml").read_text()
+    citation_text = (root / "CITATION.cff").read_text()
+    readme_text = (root / "README.md").read_text()
+
+    py_ver = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_text, re.M).group(1)
+    cit_ver = re.search(r"^version:\s*(\S+)", citation_text, re.M).group(1)
+    assert accesskit.__version__ == py_ver == cit_ver == "0.4.0"
+    assert f"Version {py_ver}" in readme_text
+    assert "accesskit[" not in readme_text

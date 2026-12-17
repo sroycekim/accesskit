@@ -63,7 +63,7 @@ accesskit analyze --residents-csv residents.csv --areas-csv areas.csv
 ## Web app (no coding)
 
 ```bash
-pip install "accesskit[app]"
+pip install "accesskit-health[app]"
 streamlit run app.py
 ```
 

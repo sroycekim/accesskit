@@ -108,7 +108,7 @@ def _run_report(community: dict, out_dir: Path, label: str, *,
         summary["charts"] = sorted(p.name for p in charts.values())
     except ImportError:
         lines += ["", "_Charts skipped: install matplotlib "
-                      "(`pip install accesskit[viz]`) to include them._"]
+                      "(`pip install accesskit-health[viz]`) to include them._"]
     lines.append("_Generated locally by accesskit. Synthetic/demo data are "
                  "simulated; validate on your own population before operational use._")
     (out_dir / "report.md").write_text("\n".join(lines))
@@ -172,7 +172,7 @@ def _run_county_report(state: str, out_dir: Path, *,
                              "county_uninsured.png", "county_transport.png"]
     except ImportError:
         lines += ["_Charts skipped: install matplotlib "
-                  "(`pip install accesskit[viz]`)._", ""]
+                  "(`pip install accesskit-health[viz]`)._", ""]
     lines.append("_Sources: CDC PLACES 2025 release (BRFSS-based modeled "
                  "estimates); HRSA HPSA designations. Modeled estimates "
                  "carry uncertainty — review confidence limits and local "
@@ -184,7 +184,7 @@ def _run_county_report(state: str, out_dir: Path, *,
 
 def _run_national_report(out_dir: Path, refresh: bool = False, *,
                          cache_dir: str | Path | None = None) -> dict:
-    """Full U.S. county report: ~3,100 counties, states, maps."""
+    """Full U.S. county report: all CDC PLACES counties (2,956 in 2025), states, maps."""
     import time
 
     from .public_data import national_access_table, state_summary

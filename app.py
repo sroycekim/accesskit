@@ -1,7 +1,7 @@
 """accesskit web app — healthcare-access analytics for non-coders.
 
 Run:
-    pip install "accesskit[app]"
+    pip install "accesskit-health[app]"
     streamlit run app.py
 
 Three modes: synthetic demo data, your own CSVs, or real county data
@@ -20,7 +20,7 @@ try:
 except ImportError:  # pragma: no cover - friendly guard
     sys.exit(
         "Streamlit is not installed. Install the app extra first:\n"
-        '    pip install "accesskit[app]"\n'
+        '    pip install "accesskit-health[app]"\n'
         "then run:  streamlit run app.py")
 
 import pandas as pd
