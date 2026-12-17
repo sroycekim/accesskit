@@ -64,6 +64,10 @@ tables too:
 ```bash
 accesskit fetch places --state all  # CDC PLACES, all counties
 accesskit fetch hrsa --state all    # HRSA shortage areas, all counties
+accesskit fetch panel               # CDC PLACES 2020-2025 longitudinal panel
+accesskit fetch hrsa-multi          # HRSA PC + MH + DH + MUA/P multi-discipline
+accesskit fetch chrr                # County Health Rankings 2024-2025 matrix
+accesskit fetch all                 # All five federal datasets in one command
 accesskit fetch acs --state CA      # Census ACS (free API key required)
 ```
 
@@ -145,7 +149,7 @@ licensed, and runs entirely on your machine.
 
 | Module | What it does |
 |---|---|
-| `accesskit.public_data` | CDC PLACES, HRSA HPSA, and Census ACS loaders; county access table; bundled offline CA sample |
+| `accesskit.public_data` | One-click loaders for CDC PLACES (single-wave & 6-wave longitudinal panel), HRSA PC/MH/DH HPSA + MUA/P, CHR&R 2024–2025, and Census ACS (`fetch_all_public_data`) |
 | `accesskit.synthetic` | Seeded synthetic community generator: areas, providers, residents with access barriers and preventive-care uptake |
 | `accesskit.metrics` | Provider ratios, travel-time burden, transparent shortage-area scoring, care-gap rates, feature matrix |
 | `accesskit.models` | Logistic-regression and gradient-boosting baselines, ROC-AUC / average precision / Brier / precision@top-decile, calibration tables |
@@ -203,7 +207,7 @@ If you use accesskit in your work, please cite it — see
 [CITATION.cff](https://github.com/sroycekim/accesskit/blob/main/CITATION.cff):
 
 > Kim, D. H. (2026). *accesskit: Open-source healthcare-access
-> analytics toolkit* (Version 0.4.0) [Software]. MIT License.
+> analytics toolkit* (Version 0.4.1) [Software]. MIT License.
 > ORCID: 0009-0009-2727-6545.
 
 ## License

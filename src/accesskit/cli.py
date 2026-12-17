@@ -317,11 +317,14 @@ def main(argv: list[str] | None = None) -> int:
     analyze.add_argument("--out", default="accesskit-report")
 
     fetch = sub.add_parser(
-        "fetch", help="download real public data (CDC PLACES / HRSA / ACS)")
-    fetch.add_argument("source", choices=["places", "hrsa", "acs"])
-    fetch.add_argument("--state", required=True,
+        "fetch",
+        help="download real public data (PLACES / HRSA / panel / chrr / all)")
+    fetch.add_argument(
+        "source",
+        choices=["places", "hrsa", "acs", "panel", "hrsa-multi", "chrr", "all"])
+    fetch.add_argument("--state", default="all",
                        help="state abbreviation (e.g. CA), or 'all' "
-                            "for places/hrsa national tables")
+                            "(default: all)")
     fetch.add_argument("--out", default=None, help="output CSV path")
     fetch.add_argument("--cache-dir", default=None,
                        help="directory for cached public-data downloads")
@@ -352,13 +355,26 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "fetch":
         from . import public_data
-        fn = {"places": public_data.fetch_places,
-              "hrsa": public_data.fetch_hrsa_hpsa,
-              "acs": public_data.fetch_acs}[args.source]
+        if args.source == "all":
+            bundle = public_data.fetch_all_public_data(
+                cache_dir=args.cache_dir, refresh=args.refresh)
+            for name, frame in bundle.items():
+                print(f"{name}: {len(frame)} rows")
+            return 0
+        fn = {
+            "places": public_data.fetch_places,
+            "hrsa": public_data.fetch_hrsa_hpsa,
+            "acs": public_data.fetch_acs,
+            "panel": public_data.fetch_places_panel,
+            "hrsa-multi": public_data.fetch_hrsa_multidiscipline,
+            "chrr": public_data.fetch_chrr,
+        }[args.source]
         try:
             if args.source in ("places", "hrsa"):
                 df = fn(args.state, cache_dir=args.cache_dir,
                         refresh=args.refresh)
+            elif args.source in ("panel", "hrsa-multi", "chrr"):
+                df = fn(cache_dir=args.cache_dir, refresh=args.refresh)
             else:
                 df = fn(args.state)
         except RuntimeError as exc:

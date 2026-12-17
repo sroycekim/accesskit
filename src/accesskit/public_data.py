@@ -25,6 +25,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
+import ssl
 import urllib.parse
 import urllib.request
 from importlib import resources
@@ -34,9 +36,25 @@ import numpy as np
 import pandas as pd
 
 PLACES_DATASET = "swc5-untb"  # PLACES County Data, 2025 release
+PLACES_2024_DATASET = "fu4u-a9bh"  # PLACES County Data, 2024 release
+PLACES_GIS_RELEASES: tuple[tuple[int, int, str, bool], ...] = (
+    (2020, 2018, "mssc-ksj7", False),
+    (2021, 2019, "kmvs-jkvx", True),
+    (2022, 2020, "xyst-f73f", True),
+    (2023, 2021, "7cmc-7y5g", True),
+)
 PLACES_URL = f"https://data.cdc.gov/resource/{PLACES_DATASET}.json"
 HRSA_HPSA_PC_URL = ("https://data.hrsa.gov/DataDownload/DD_Files/"
                     "BCD_HPSA_FCT_DET_PC.csv")
+HRSA_HPSA_MH_URL = ("https://data.hrsa.gov/DataDownload/DD_Files/"
+                    "BCD_HPSA_FCT_DET_MH.csv")
+HRSA_HPSA_DH_URL = ("https://data.hrsa.gov/DataDownload/DD_Files/"
+                    "BCD_HPSA_FCT_DET_DH.csv")
+HRSA_MUA_URL = "https://data.hrsa.gov/DataDownload/DD_Files/MUA_DET.csv"
+CHRR_2025_URL = ("https://www.countyhealthrankings.org/sites/default/files/"
+                 "media/document/analytic_data2025.csv")
+CHRR_2024_URL = ("https://www.countyhealthrankings.org/sites/default/files/"
+                 "media/document/analytic_data2024.csv")
 ACS_BASE = "https://api.census.gov/data"
 
 # Access-relevant PLACES measures fetched by default.
@@ -78,9 +96,39 @@ def default_cache_dir() -> Path:
     return Path.home() / ".cache" / "accesskit"
 
 
+def _ssl_context() -> ssl.SSLContext | None:
+    try:
+        import certifi
+
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return None
+
+
+def _urlopen(req: urllib.request.Request, timeout: int):
+    ctx = _ssl_context()
+    if ctx is not None:
+        try:
+            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+        except TypeError:
+            pass
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def _download_file(url: str, dest: Path, timeout: int = 300) -> Path:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    with _urlopen(req, timeout=timeout) as resp, open(tmp, "wb") as fh:
+        while chunk := resp.read(1 << 20):
+            fh.write(chunk)
+    tmp.replace(dest)
+    return dest
+
+
 def _get_json(url: str, timeout: int = 60):
     req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -213,14 +261,7 @@ def fetch_hrsa_hpsa(state: str = "all",
     cache.mkdir(parents=True, exist_ok=True)
     cached = cache / "BCD_HPSA_FCT_DET_PC.csv"
     if refresh or not cached.exists():
-        req = urllib.request.Request(HRSA_HPSA_PC_URL,
-                                     headers={"User-Agent": _USER_AGENT})
-        tmp = cached.with_suffix(".part")
-        with urllib.request.urlopen(req, timeout=300) as resp, \
-                open(tmp, "wb") as fh:
-            while chunk := resp.read(1 << 20):
-                fh.write(chunk)
-        tmp.replace(cached)
+        _download_file(HRSA_HPSA_PC_URL, cached, timeout=300)
     fips_col = ("State and County Federal Information Processing "
                 "Standard Code")
     usecols = ["Primary State Abbreviation", "HPSA Status", "HPSA Score",
@@ -341,6 +382,347 @@ def load_sample_counties() -> pd.DataFrame:
         "data", "sample_places_ca.csv")
     with resources.as_file(ref) as path:
         return pd.read_csv(path, dtype={"county_fips": str})
+
+
+def _parse_ci_pair(series: pd.Series) -> tuple[pd.Series, pd.Series]:
+    lo: list[float] = []
+    hi: list[float] = []
+    pat = re.compile(r"([-+]?\d*\.?\d+)\s*[,;]\s*([-+]?\d*\.?\d+)")
+    for val in series:
+        m = pat.search("" if pd.isna(val) else str(val))
+        if m:
+            lo.append(float(m.group(1)))
+            hi.append(float(m.group(2)))
+        else:
+            lo.append(np.nan)
+            hi.append(np.nan)
+    return pd.Series(lo, dtype=float), pd.Series(hi, dtype=float)
+
+
+def fetch_places_panel(
+    cache_dir: str | Path | None = None,
+    refresh: bool = False,
+) -> pd.DataFrame:
+    """Download and cache the 6-wave longitudinal CDC PLACES county panel (2020-2025).
+
+    Combines historical GIS county releases (2020-2023 releases / BRFSS 2018-2021)
+    with full Socrata 95%-CI releases (2024 and 2025 / BRFSS 2022-2023) without
+    requiring an API key. Results are cached under ``places_longitudinal_2020_2025.csv``.
+    """
+    cache = Path(cache_dir) if cache_dir else default_cache_dir()
+    cache.mkdir(parents=True, exist_ok=True)
+    cached = cache / "places_longitudinal_2020_2025.csv"
+    if cached.exists() and not refresh:
+        return pd.read_csv(cached, dtype={"county_fips": str}, low_memory=False)
+
+    waves: list[pd.DataFrame] = []
+    for release_yr, brfss_yr, ds_id, has_ghlth in PLACES_GIS_RELEASES:
+        sel = [
+            "countyfips", "stateabbr", "countyname", "totalpopulation",
+            "access2_crudeprev", "access2_crude95ci",
+            "checkup_crudeprev", "diabetes_crudeprev",
+        ]
+        if has_ghlth:
+            sel.append("ghlth_crudeprev")
+        url = (
+            f"https://data.cdc.gov/resource/{ds_id}.csv?"
+            + urllib.parse.urlencode({"$limit": "5000", "$select": ",".join(sel)})
+        )
+        raw_path = cache / f"places_{release_yr}_gis.csv"
+        if refresh or not raw_path.exists():
+            _download_file(url, raw_path, timeout=120)
+        df = pd.read_csv(raw_path, dtype={"countyfips": str}, low_memory=False)
+        df["county_fips"] = (
+            df["countyfips"].astype(str)
+            .str.replace(r"\.0$", "", regex=True).str.strip().str.zfill(5)
+        )
+        df = df[
+            df["county_fips"].str.match(r"^\d{5}$")
+            & ~df["county_fips"].str.endswith("000")
+        ].copy()
+        if "access2_crude95ci" in df.columns:
+            ci_lo, ci_hi = _parse_ci_pair(df["access2_crude95ci"])
+        else:
+            ci_lo = pd.Series(np.nan, index=df.index, dtype=float)
+            ci_hi = pd.Series(np.nan, index=df.index, dtype=float)
+        waves.append(pd.DataFrame({
+            "county_fips": df["county_fips"].to_numpy(),
+            "state": df["stateabbr"].astype(str).str.strip().to_numpy(),
+            "county": df["countyname"].astype(str).str.strip().to_numpy(),
+            "release_year": release_yr,
+            "brfss_year": brfss_yr,
+            "population": pd.to_numeric(df["totalpopulation"], errors="coerce").to_numpy(),
+            "access2_pct": pd.to_numeric(df["access2_crudeprev"], errors="coerce").to_numpy(),
+            "access2_ci_low": ci_lo.to_numpy(),
+            "access2_ci_high": ci_hi.to_numpy(),
+            "checkup_pct": pd.to_numeric(df["checkup_crudeprev"], errors="coerce").to_numpy() if "checkup_crudeprev" in df.columns else np.nan,
+            "diabetes_pct": pd.to_numeric(df["diabetes_crudeprev"], errors="coerce").to_numpy() if "diabetes_crudeprev" in df.columns else np.nan,
+            "ghlth_pct": pd.to_numeric(df["ghlth_crudeprev"], errors="coerce").to_numpy() if "ghlth_crudeprev" in df.columns else np.nan,
+            "lacktrpt_pct": np.nan,
+            "foodinsecu_pct": np.nan,
+            "housinsecu_pct": np.nan,
+            "disability_pct": np.nan,
+        }))
+
+    for release_yr, brfss_yr, ds_id in (
+        (2024, 2022, PLACES_2024_DATASET),
+        (2025, 2023, PLACES_DATASET),
+    ):
+        raw_24_path = cache / f"places_{release_yr}_national_ci.csv"
+        if ds_id == PLACES_2024_DATASET and raw_24_path.exists() and not refresh:
+            df = pd.read_csv(raw_24_path, dtype={"county_fips": str}, low_memory=False)
+        else:
+            df = fetch_places("all", include_ci=True, cache_dir=cache, refresh=refresh, dataset=ds_id)
+            if ds_id == PLACES_2024_DATASET:
+                df.to_csv(raw_24_path, index=False)
+        df = df.copy()
+        df["county_fips"] = (
+            df["county_fips"].astype(str)
+            .str.replace(r"\.0$", "", regex=True).str.strip().str.zfill(5)
+        )
+        df = df[
+            df["county_fips"].str.match(r"^\d{5}$")
+            & ~df["county_fips"].str.endswith("000")
+        ].copy()
+        waves.append(pd.DataFrame({
+            "county_fips": df["county_fips"].to_numpy(),
+            "state": df["state"].astype(str).str.strip().to_numpy(),
+            "county": df["county"].astype(str).str.strip().to_numpy(),
+            "release_year": release_yr,
+            "brfss_year": brfss_yr,
+            "population": pd.to_numeric(df["population"], errors="coerce").to_numpy(),
+            "access2_pct": pd.to_numeric(df["access2_pct"], errors="coerce").to_numpy(),
+            "access2_ci_low": pd.to_numeric(df.get("access2_ci_low", np.nan), errors="coerce").to_numpy(),
+            "access2_ci_high": pd.to_numeric(df.get("access2_ci_high", np.nan), errors="coerce").to_numpy(),
+            "checkup_pct": pd.to_numeric(df.get("checkup_pct", np.nan), errors="coerce").to_numpy(),
+            "diabetes_pct": pd.to_numeric(df.get("diabetes_pct", np.nan), errors="coerce").to_numpy(),
+            "ghlth_pct": pd.to_numeric(df.get("ghlth_pct", np.nan), errors="coerce").to_numpy(),
+            "lacktrpt_pct": pd.to_numeric(df.get("lacktrpt_pct", np.nan), errors="coerce").to_numpy(),
+            "foodinsecu_pct": pd.to_numeric(df.get("foodinsecu_pct", np.nan), errors="coerce").to_numpy(),
+            "housinsecu_pct": pd.to_numeric(df.get("housinsecu_pct", np.nan), errors="coerce").to_numpy(),
+            "disability_pct": pd.to_numeric(df.get("disability_pct", np.nan), errors="coerce").to_numpy(),
+        }))
+
+    panel = (
+        pd.concat(waves, ignore_index=True)
+        .sort_values(["county_fips", "brfss_year"])
+        .reset_index(drop=True)
+    )
+    panel.to_csv(cached, index=False)
+    return panel
+
+
+def _agg_hrsa_discipline(path: Path, prefix: str) -> pd.DataFrame:
+    fips_col = "State and County Federal Information Processing Standard Code"
+    df = pd.read_csv(
+        path,
+        usecols=["HPSA Status", "HPSA Score", fips_col],
+        dtype=str,
+        low_memory=False,
+    )
+    df = df[df["HPSA Status"] == "Designated"].copy()
+    df["county_fips"] = (
+        df[fips_col].astype(str)
+        .str.replace(r"\.0$", "", regex=True).str.strip().str.zfill(5)
+    )
+    df = df[
+        df["county_fips"].str.match(r"^\d{5}$")
+        & ~df["county_fips"].str.endswith("000")
+    ].copy()
+    df["score"] = pd.to_numeric(df["HPSA Score"], errors="coerce")
+    return df.groupby("county_fips").agg(
+        **{
+            f"{prefix}_hpsa_max": ("score", "max"),
+            f"{prefix}_hpsa_count": ("score", "size"),
+        }
+    ).reset_index()
+
+
+def fetch_hrsa_multidiscipline(
+    cache_dir: str | Path | None = None,
+    refresh: bool = False,
+) -> pd.DataFrame:
+    """Download and aggregate HRSA PC, Mental Health, Dental HPSAs and MUA/P by county."""
+    cache = Path(cache_dir) if cache_dir else default_cache_dir()
+    cache.mkdir(parents=True, exist_ok=True)
+    cached = cache / "hrsa_multidiscipline_county.csv"
+    if cached.exists() and not refresh:
+        return pd.read_csv(cached, dtype={"county_fips": str}, low_memory=False)
+
+    sources = {
+        "pc": (cache / "BCD_HPSA_FCT_DET_PC.csv", HRSA_HPSA_PC_URL),
+        "mh": (cache / "BCD_HPSA_FCT_DET_MH.csv", HRSA_HPSA_MH_URL),
+        "dh": (cache / "BCD_HPSA_FCT_DET_DH.csv", HRSA_HPSA_DH_URL),
+        "mua": (cache / "MUA_DET.csv", HRSA_MUA_URL),
+    }
+    for path, url in sources.values():
+        if refresh or not path.exists():
+            _download_file(url, path, timeout=300)
+
+    pc = _agg_hrsa_discipline(sources["pc"][0], "pc")
+    mh = _agg_hrsa_discipline(sources["mh"][0], "mh")
+    dh = _agg_hrsa_discipline(sources["dh"][0], "dh")
+
+    mua_fips_col = "State and County Federal Information Processing Standard Code"
+    mua_raw = pd.read_csv(
+        sources["mua"][0],
+        usecols=["MUA/P Status Description", "IMU Score", mua_fips_col],
+        dtype=str,
+        low_memory=False,
+    )
+    mua_raw = mua_raw[mua_raw["MUA/P Status Description"] == "Designated"].copy()
+    mua_raw["county_fips"] = (
+        mua_raw[mua_fips_col].astype(str)
+        .str.replace(r"\.0$", "", regex=True).str.strip().str.zfill(5)
+    )
+    mua_raw = mua_raw[
+        mua_raw["county_fips"].str.match(r"^\d{5}$")
+        & ~mua_raw["county_fips"].str.endswith("000")
+    ].copy()
+    mua_raw["imu"] = pd.to_numeric(mua_raw["IMU Score"], errors="coerce")
+    mua = mua_raw.groupby("county_fips").agg(
+        mua_min_imu=("imu", "min"),
+        mua_count=("imu", "size"),
+    ).reset_index()
+    mua["mua_designated"] = 1
+
+    multi = (
+        pc.merge(mh, on="county_fips", how="outer")
+        .merge(dh, on="county_fips", how="outer")
+        .merge(mua, on="county_fips", how="outer")
+    )
+    for col in ("pc_hpsa_count", "mh_hpsa_count", "dh_hpsa_count", "mua_count", "mua_designated"):
+        multi[col] = multi[col].fillna(0).astype(int)
+
+    multi["compound_shortage_disciplines"] = (
+        (multi["pc_hpsa_count"] > 0).astype(int)
+        + (multi["mh_hpsa_count"] > 0).astype(int)
+        + (multi["dh_hpsa_count"] > 0).astype(int)
+        + (multi["mua_designated"] > 0).astype(int)
+    )
+    comp_df = pd.DataFrame({
+        "pc": (multi["pc_hpsa_max"] / 25.0 * 100.0).clip(0, 100),
+        "mh": (multi["mh_hpsa_max"] / 25.0 * 100.0).clip(0, 100),
+        "dh": (multi["dh_hpsa_max"] / 26.0 * 100.0).clip(0, 100),
+        "mua": np.where(
+            multi["mua_designated"] > 0,
+            ((62.0 - multi["mua_min_imu"].fillna(62.0)) / 62.0 * 100.0).clip(0, 100),
+            np.nan,
+        ),
+    })
+    multi["compound_shortage_index"] = comp_df.mean(axis=1, skipna=True).clip(0, 100).round(2)
+    multi.to_csv(cached, index=False)
+    return multi
+
+
+def fetch_chrr(
+    cache_dir: str | Path | None = None,
+    refresh: bool = False,
+) -> pd.DataFrame:
+    """Download and cache County Health Rankings & Roadmaps 2024-2025 enriched table."""
+    cache = Path(cache_dir) if cache_dir else default_cache_dir()
+    cache.mkdir(parents=True, exist_ok=True)
+    cached = cache / "chrr_enriched_2024_2025.csv"
+    if cached.exists() and not refresh:
+        return pd.read_csv(cached, dtype={"county_fips": str}, low_memory=False)
+
+    p25 = cache / "chrr_analytic_data2025.csv"
+    p24 = cache / "chrr_analytic_data2024.csv"
+    if refresh or not p25.exists():
+        _download_file(CHRR_2025_URL, p25, timeout=180)
+    if refresh or not p24.exists():
+        _download_file(CHRR_2024_URL, p24, timeout=180)
+
+    rename_map = {
+        "v001_rawvalue": "premature_death",
+        "v004_rawvalue": "pcp_rate",
+        "v005_rawvalue": "preventable_hosp",
+        "v023_rawvalue": "unemployment_pct",
+        "v024_rawvalue": "child_poverty_pct",
+        "v050_rawvalue": "mammography_pct",
+        "v051_rawvalue": "chrr_population",
+        "v058_rawvalue": "rural_pct",
+        "v060_rawvalue": "chrr_diabetes_pct",
+        "v062_rawvalue": "mh_provider_rate",
+        "v063_rawvalue": "median_income",
+        "v067_rawvalue": "drive_alone_pct",
+        "v085_rawvalue": "sahie_uninsured_pct",
+        "v088_rawvalue": "dentist_rate",
+        "v131_rawvalue": "other_pcp_rate",
+        "v133_rawvalue": "food_env_index",
+        "v136_rawvalue": "severe_housing_pct",
+        "v147_rawvalue": "life_expectancy",
+        "v155_rawvalue": "flu_vax_pct",
+        "v166_rawvalue": "broadband_pct",
+    }
+    cols25 = ["fipscode"] + list(rename_map.keys())
+    c25 = pd.read_csv(p25, skiprows=[0], usecols=lambda c: c in cols25, dtype={"fipscode": str}, low_memory=False)
+    c25["county_fips"] = c25["fipscode"].astype(str).str.strip().str.zfill(5)
+    c25 = c25[~c25["county_fips"].str.endswith("000") & c25["county_fips"].str.match(r"^\d{5}$")].drop_duplicates("county_fips").copy()
+    for k in rename_map:
+        c25[k] = pd.to_numeric(c25[k], errors="coerce") if k in c25.columns else np.nan
+    c25 = c25.rename(columns=rename_map)
+
+    cols24 = ["fipscode", "v001_rawvalue", "v005_rawvalue", "v085_rawvalue", "v166_rawvalue"]
+    c24 = pd.read_csv(p24, skiprows=[0], usecols=lambda c: c in cols24, dtype={"fipscode": str}, low_memory=False)
+    c24["county_fips"] = c24["fipscode"].astype(str).str.strip().str.zfill(5)
+    c24 = c24[~c24["county_fips"].str.endswith("000") & c24["county_fips"].str.match(r"^\d{5}$")].drop_duplicates("county_fips").copy()
+    for k in cols24[1:]:
+        c24[k] = pd.to_numeric(c24[k], errors="coerce") if k in c24.columns else np.nan
+    c24 = c24.rename(columns={
+        "v001_rawvalue": "premature_death_2024",
+        "v005_rawvalue": "preventable_hosp_2024",
+        "v085_rawvalue": "sahie_uninsured_pct_2024",
+        "v166_rawvalue": "broadband_pct_2024",
+    })
+
+    chrr = c25[["county_fips"] + list(rename_map.values())].merge(
+        c24[["county_fips", "premature_death_2024", "preventable_hosp_2024", "sahie_uninsured_pct_2024", "broadband_pct_2024"]],
+        on="county_fips",
+        how="left",
+    )
+    for prop_col in (
+        "unemployment_pct", "child_poverty_pct", "mammography_pct", "rural_pct",
+        "chrr_diabetes_pct", "drive_alone_pct", "sahie_uninsured_pct",
+        "severe_housing_pct", "flu_vax_pct", "broadband_pct",
+        "sahie_uninsured_pct_2024", "broadband_pct_2024",
+    ):
+        med = chrr[prop_col].dropna().median()
+        if pd.notna(med) and med <= 1.0:
+            chrr[prop_col] = chrr[prop_col] * 100.0
+
+    for rate_col in ("pcp_rate", "mh_provider_rate", "dentist_rate", "other_pcp_rate"):
+        med = chrr[rate_col].dropna().median()
+        if pd.notna(med) and med < 0.1:
+            chrr[f"{rate_col}_per100k"] = (chrr[rate_col] * 100_000.0).round(2)
+        else:
+            chrr[f"{rate_col}_per100k"] = chrr[rate_col].round(2)
+
+    chrr["delta_preventable_hosp"] = chrr["preventable_hosp"] - chrr["preventable_hosp_2024"]
+    chrr["delta_uninsured"] = chrr["sahie_uninsured_pct"] - chrr["sahie_uninsured_pct_2024"]
+    chrr["delta_premature_death"] = chrr["premature_death"] - chrr["premature_death_2024"]
+    chrr["delta_broadband"] = chrr["broadband_pct"] - chrr["broadband_pct_2024"]
+    chrr.to_csv(cached, index=False)
+    return chrr
+
+
+def fetch_all_public_data(
+    cache_dir: str | Path | None = None,
+    refresh: bool = False,
+) -> dict[str, pd.DataFrame]:
+    """Download and cache all five keyless U.S. federal datasets in one call.
+
+    Returns a dictionary containing ``places`` (2025 CI), ``hrsa`` (detailed PC HPSA),
+    ``places_panel`` (2020-2025 longitudinal), ``hrsa_multi`` (PC+MH+DH+MUA),
+    and ``chrr`` (2024-2025 enriched County Health Rankings).
+    """
+    return {
+        "places": fetch_places("all", include_ci=True, cache_dir=cache_dir, refresh=refresh),
+        "hrsa": fetch_hrsa_hpsa("all", cache_dir=cache_dir, refresh=refresh, detailed=True),
+        "places_panel": fetch_places_panel(cache_dir=cache_dir, refresh=refresh),
+        "hrsa_multi": fetch_hrsa_multidiscipline(cache_dir=cache_dir, refresh=refresh),
+        "chrr": fetch_chrr(cache_dir=cache_dir, refresh=refresh),
+    }
 
 
 _VALID_SCORING_MODES = {"strict", "legacy"}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 — 2026-12-16
+- One-click multi-agency federal data loaders (`accesskit.public_data`):
+  added `fetch_places_panel` (6-wave CDC PLACES longitudinal panel, 2020–2025),
+  `fetch_hrsa_multidiscipline` (Primary Care, Mental Health, Dental HPSAs + MUA/P),
+  `fetch_chrr` (County Health Rankings & Roadmaps 2024–2025 20 indicators + YoY deltas),
+  and `fetch_all_public_data` (unified all-in-one loader), plus `accesskit fetch all|panel|hrsa-multi|chrr`
+  CLI commands and automatic download integration in both `accesskit.server` and `app.py`.
+
 ## 0.4.0 — 2026-12-16
 - Statistical rigor & deterministic ranking (`accesskit.public_data`):
   `county_access_table` and `national_access_table` default to

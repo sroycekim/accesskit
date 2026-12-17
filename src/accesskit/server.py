@@ -44,8 +44,11 @@ from .models import calibration_slope_intercept, calibration_table, train_baseli
 from .public_data import (
     county_access_table,
     default_cache_dir,
+    fetch_chrr,
     fetch_hrsa_hpsa,
+    fetch_hrsa_multidiscipline,
     fetch_places,
+    fetch_places_panel,
     load_sample_counties,
     select_top_k,
     state_summary,
@@ -175,51 +178,26 @@ class DataStore:
                 hrsa = hrsa.copy()
                 hrsa["county_fips"] = _norm_fips(hrsa["county_fips"])
 
-            panel_path = cache / "places_longitudinal_2020_2025.csv"
             places_panel = None
-            if panel_path.exists():
-                places_panel = pd.read_csv(panel_path, dtype={"county_fips": str}, low_memory=False)
+            try:
+                places_panel = fetch_places_panel(cache_dir=cache, refresh=refresh)
                 places_panel["county_fips"] = _norm_fips(places_panel["county_fips"])
+            except Exception:  # pragma: no cover - network-offline safeguard
+                places_panel = None
 
-            hm_path = cache / "hrsa_multidiscipline_county.csv"
             hrsa_multi = None
-            if hm_path.exists():
-                hrsa_multi = pd.read_csv(hm_path, dtype={"county_fips": str}, low_memory=False)
+            try:
+                hrsa_multi = fetch_hrsa_multidiscipline(cache_dir=cache, refresh=refresh)
                 hrsa_multi["county_fips"] = _norm_fips(hrsa_multi["county_fips"])
+            except Exception:  # pragma: no cover - network-offline safeguard
+                hrsa_multi = None
 
             chrr_df = None
-            chrr_enriched = cache / "chrr_enriched_2024_2025.csv"
-            chrr_raw = cache / "chrr_analytic_data2025.csv"
-            if chrr_enriched.exists():
-                chrr_df = pd.read_csv(chrr_enriched, dtype={"county_fips": str}, low_memory=False)
+            try:
+                chrr_df = fetch_chrr(cache_dir=cache, refresh=refresh)
                 chrr_df["county_fips"] = _norm_fips(chrr_df["county_fips"])
-            elif chrr_raw.exists():
-                cols = [
-                    "fipscode", "v001_rawvalue", "v004_rawvalue", "v005_rawvalue",
-                    "v085_rawvalue", "v058_rawvalue", "v051_rawvalue", "v166_rawvalue", "v147_rawvalue",
-                ]
-                raw = pd.read_csv(chrr_raw, skiprows=[0], usecols=cols, dtype={"fipscode": str}, low_memory=False)
-                raw["county_fips"] = _norm_fips(raw["fipscode"])
-                raw = raw[~raw["county_fips"].str.endswith("000")].drop_duplicates("county_fips")
-                for c in cols[1:]:
-                    raw[c] = pd.to_numeric(raw[c], errors="coerce")
-                raw = raw.rename(
-                    columns={
-                        "v001_rawvalue": "premature_death",
-                        "v004_rawvalue": "pcp_rate",
-                        "v005_rawvalue": "preventable_hosp",
-                        "v085_rawvalue": "sahie_uninsured_pct",
-                        "v058_rawvalue": "rural_pct",
-                        "v051_rawvalue": "chrr_population",
-                        "v166_rawvalue": "broadband_pct",
-                        "v147_rawvalue": "life_expectancy",
-                    }
-                )
-                for pcol in ("rural_pct", "sahie_uninsured_pct", "broadband_pct"):
-                    if raw[pcol].dropna().median() <= 1.0:
-                        raw[pcol] = raw[pcol] * 100.0
-                raw["pcp_rate_per100k"] = (raw["pcp_rate"] * 100_000.0).round(2)
-                chrr_df = raw.drop(columns=["fipscode"])
+            except Exception:  # pragma: no cover - network-offline safeguard
+                chrr_df = None
 
             self._bundle = {
                 "places": places,
