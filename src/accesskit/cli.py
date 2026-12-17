@@ -22,7 +22,8 @@ from .models import calibration_table, train_baseline
 from .synthetic import CommunityConfig, generate_community
 
 
-def _run_report(community: dict, out_dir: Path, label: str) -> dict:
+def _run_report(community: dict, out_dir: Path, label: str, *,
+                is_synthetic: bool = False) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     residents, areas, providers = (community["residents"], community["areas"],
                                    community["providers"])
@@ -46,6 +47,7 @@ def _run_report(community: dict, out_dir: Path, label: str) -> dict:
 
     summary = {
         "data": label,
+        "is_synthetic": is_synthetic,
         "n_residents": int(len(residents)),
         "n_areas": int(len(areas)),
         "preventive_care_uptake": round(float(residents["preventive_care_uptake"].mean()), 3),
@@ -106,19 +108,21 @@ def _run_report(community: dict, out_dir: Path, label: str) -> dict:
         summary["charts"] = sorted(p.name for p in charts.values())
     except ImportError:
         lines += ["", "_Charts skipped: install matplotlib "
-                      "(`pip install accesskit[viz]`) to include them._"]
+                      "(`pip install accesskit-health[viz]`) to include them._"]
     lines.append("_Generated locally by accesskit. Synthetic/demo data are "
                  "simulated; validate on your own population before operational use._")
     (out_dir / "report.md").write_text("\n".join(lines))
     return summary
 
 
-def _run_county_report(state: str, out_dir: Path) -> dict:
+def _run_county_report(state: str, out_dir: Path, *,
+                       cache_dir: str | Path | None = None,
+                       refresh: bool = False) -> dict:
     """Real county report from CDC PLACES + HRSA HPSA (no key needed)."""
     from .public_data import county_access_table
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    df = county_access_table(state)
+    df = county_access_table(state, cache_dir=cache_dir, refresh=refresh)
     df.to_csv(out_dir / f"county_access_{state.lower()}.csv", index=False)
     top = df.head(15)
     summary = {
@@ -168,7 +172,7 @@ def _run_county_report(state: str, out_dir: Path) -> dict:
                              "county_uninsured.png", "county_transport.png"]
     except ImportError:
         lines += ["_Charts skipped: install matplotlib "
-                  "(`pip install accesskit[viz]`)._", ""]
+                  "(`pip install accesskit-health[viz]`)._", ""]
     lines.append("_Sources: CDC PLACES 2025 release (BRFSS-based modeled "
                  "estimates); HRSA HPSA designations. Modeled estimates "
                  "carry uncertainty — review confidence limits and local "
@@ -178,15 +182,16 @@ def _run_county_report(state: str, out_dir: Path) -> dict:
     return summary
 
 
-def _run_national_report(out_dir: Path, refresh: bool = False) -> dict:
-    """Full U.S. county report: ~3,100 counties, states, maps."""
+def _run_national_report(out_dir: Path, refresh: bool = False, *,
+                         cache_dir: str | Path | None = None) -> dict:
+    """Full U.S. county report: all CDC PLACES counties (2,956 in 2025), states, maps."""
     import time
 
     from .public_data import national_access_table, state_summary
 
     t0 = time.time()
     out_dir.mkdir(parents=True, exist_ok=True)
-    df = national_access_table(refresh=refresh)
+    df = national_access_table(cache_dir=cache_dir, refresh=refresh)
     states = state_summary(df)
     df.to_csv(out_dir / "county_access_national.csv", index=False)
     states.to_csv(out_dir / "state_summary.csv", index=False)
@@ -318,6 +323,10 @@ def main(argv: list[str] | None = None) -> int:
                        help="state abbreviation (e.g. CA), or 'all' "
                             "for places/hrsa national tables")
     fetch.add_argument("--out", default=None, help="output CSV path")
+    fetch.add_argument("--cache-dir", default=None,
+                       help="directory for cached public-data downloads")
+    fetch.add_argument("--refresh", action="store_true",
+                       help="re-download public data instead of cache")
 
     county = sub.add_parser(
         "county", help="real county access report for a state, or "
@@ -326,6 +335,8 @@ def main(argv: list[str] | None = None) -> int:
     county.add_argument("--state", required=True,
                         help="state abbreviation, or 'all' for national")
     county.add_argument("--out", default=None)
+    county.add_argument("--cache-dir", default=None,
+                        help="directory for cached public-data downloads")
     county.add_argument("--refresh", action="store_true",
                         help="re-download public data instead of cache")
 
@@ -333,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
         "national", help="full U.S. county access report with maps "
                          "(same as county --state all)")
     national.add_argument("--out", default="accesskit-national-report")
+    national.add_argument("--cache-dir", default=None,
+                          help="directory for cached public-data downloads")
     national.add_argument("--refresh", action="store_true",
                           help="re-download public data instead of cache")
 
@@ -343,7 +356,11 @@ def main(argv: list[str] | None = None) -> int:
               "hrsa": public_data.fetch_hrsa_hpsa,
               "acs": public_data.fetch_acs}[args.source]
         try:
-            df = fn(args.state)
+            if args.source in ("places", "hrsa"):
+                df = fn(args.state, cache_dir=args.cache_dir,
+                        refresh=args.refresh)
+            else:
+                df = fn(args.state)
         except RuntimeError as exc:
             parser.exit(2, f"error: {exc}\n")
         out = Path(args.out or f"{args.source}_{args.state.lower()}.csv")
@@ -354,13 +371,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "national" or (
             args.command == "county" and args.state.lower() == "all"):
         out = args.out or "accesskit-national-report"
-        summary = _run_national_report(Path(out), refresh=args.refresh)
+        summary = _run_national_report(Path(out), refresh=args.refresh,
+                                       cache_dir=args.cache_dir)
         print(json.dumps(summary, indent=2))
         print(f"\nReport written to {out}/report.md")
         return 0
     if args.command == "county":
         out = args.out or "accesskit-county-report"
-        summary = _run_county_report(args.state.upper(), Path(out))
+        summary = _run_county_report(args.state.upper(), Path(out),
+                                     cache_dir=args.cache_dir,
+                                     refresh=args.refresh)
         print(json.dumps(summary, indent=2))
         print(f"\nReport written to {out}/report.md")
         return 0
@@ -368,11 +388,13 @@ def main(argv: list[str] | None = None) -> int:
         community = generate_community(
             CommunityConfig(n_residents=args.residents, seed=args.seed))
         summary = _run_report(community, Path(args.out),
-                              "synthetic community (simulated, no real people)")
+                              "synthetic community (simulated, no real people)",
+                              is_synthetic=True)
     else:
         community = load_community_csv(args.residents_csv, args.areas_csv,
                                        args.providers_csv)
-        summary = _run_report(community, Path(args.out), "user-supplied CSV data")
+        summary = _run_report(community, Path(args.out), "user-supplied CSV data",
+                              is_synthetic=False)
     print(json.dumps(summary, indent=2))
     print(f"\nReport written to {args.out}/report.md")
     return 0

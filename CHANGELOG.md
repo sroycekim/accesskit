@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.4.0 — 2026-12-16
+- Statistical rigor & deterministic ranking (`accesskit.public_data`):
+  `county_access_table` and `national_access_table` default to
+  `scoring_mode="strict"` (unrounded `access_burden_score_raw` sorting,
+  explicit `tie_policy` options `fips`/`min`/`average`/`dense`,
+  `missing_policy` controls, `duplicate_fips="error"`, `NaN` for
+  non-positive population, `hrsa_matched` separation, and `national_rank`
+  populated only for `state="all"`), while preserving `scoring_mode="legacy"`
+  for v0.3.0 reproduction. Added `select_top_k` boundary policies and
+  NaN-safe `state_summary`.
+- Public-data loaders & CLI (`accesskit.public_data`, `accesskit.cli`):
+  Socrata `$offset` pagination, `fetch_places(..., include_ci=True)` for
+  published 95% confidence limits, `fetch_hrsa_hpsa(..., detailed=True)`
+  for deduplicated `HPSA ID` / type / shortage FTE counts,
+  `XDG_CACHE_HOME` fallback, CLI `--cache-dir` / `--refresh` forwarding,
+  and `is_synthetic` summary flag.
+- Uncertainty, validation, spatial, allocation, & forecasting modules:
+  added `accesskit.uncertainty` (Empirical Bayes shrinkage & Monte Carlo
+  rank stability), `accesskit.validation` (external capture, BH-FDR,
+  zero-leakage LOSO & spatial-block CV), `accesskit.spatial` (2SFCA,
+  E2SFCA, border-effect diagnostics), `accesskit.allocation` (exact &
+  uncertainty-penalized MILP scenarios), and `accesskit.forecast`
+  (1/2/5/10-year damped Empirical-Bayes trajectory forecasting,
+  walk-forward backtesting, exact additive driver attribution, hold-out
+  `HistGradientBoosting` permutation XAI, and action playbooks).
+- Standalone web observatory & refreshed Streamlit workbench:
+  added `accesskit.server` (`python -m accesskit.server`) with a
+  custom Starlette + Plotly.js Bento interface and expanded `app.py` to
+  seven workspaces.
+- Calibration & validation fixes (`models`, `metrics`, `io`, `fairness`):
+  unbiased default `class_weight=None` + `CalibratedClassifierCV` & ECE,
+  zero-population guards in `provider_ratios`/`shortage_score`, stricter
+  CSV validation, and preserved `"(missing)"` subgroup evaluation.
+- Aligned package version to `0.4.0`, fixed `accesskit-health[...]`
+  extra references across docs/CLI/app, and harmonized CDC PLACES 2025
+  county count (`2,956` counties excluding national `US` row).
+
 ## 0.3.0 — 2026-12-16
 - National scale: `accesskit national` (alias `county --state all`)
   ranks all 2,956 counties in CDC PLACES 2025 (48 states + DC;
