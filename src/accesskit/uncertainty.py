@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 from scipy.stats import norm, rankdata
@@ -304,13 +306,15 @@ def monte_carlo_rank_stability(
     if id_col in df.columns:
         out[id_col] = df[id_col].values
     out["n_components_available"] = np.isfinite(means).sum(axis=1).astype(int)
-    out["score_median"] = np.nanmedian(scores, axis=1)
-    out["rank_median"] = np.nanmedian(ranks, axis=1)
-    out["rank_ci_low"] = np.nanpercentile(ranks, 2.5, axis=1)
-    out["rank_ci_high"] = np.nanpercentile(ranks, 97.5, axis=1)
-    out["rank_iqr"] = (
-        np.nanpercentile(ranks, 75.0, axis=1) - np.nanpercentile(ranks, 25.0, axis=1)
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        out["score_median"] = np.nanmedian(scores, axis=1)
+        out["rank_median"] = np.nanmedian(ranks, axis=1)
+        out["rank_ci_low"] = np.nanpercentile(ranks, 2.5, axis=1)
+        out["rank_ci_high"] = np.nanpercentile(ranks, 97.5, axis=1)
+        out["rank_iqr"] = (
+            np.nanpercentile(ranks, 75.0, axis=1) - np.nanpercentile(ranks, 25.0, axis=1)
+        )
 
     for k in top_k:
         col_name = f"{freq_prefix}_k{k}"
@@ -328,21 +332,23 @@ def monte_carlo_rank_stability(
     r_ci, _ = _simulate_ranks(
         means, ses, np.full((diag_n, n_cols), 1.0 / n_cols),
         directions, bounds, None, rng_diag, missing_policy)
-    iqr_ci = np.nanpercentile(r_ci, 75.0, axis=1) - np.nanpercentile(r_ci, 25.0, axis=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        iqr_ci = np.nanpercentile(r_ci, 75.0, axis=1) - np.nanpercentile(r_ci, 25.0, axis=1)
 
-    w_dir = rng_diag.dirichlet(np.full(n_cols, dirichlet_alpha), size=diag_n)
-    r_wt, _ = _simulate_ranks(
-        means, np.zeros_like(ses), w_dir,
-        directions, bounds, None, rng_diag, missing_policy)
-    iqr_wt = np.nanpercentile(r_wt, 75.0, axis=1) - np.nanpercentile(r_wt, 25.0, axis=1)
+        w_dir = rng_diag.dirichlet(np.full(n_cols, dirichlet_alpha), size=diag_n)
+        r_wt, _ = _simulate_ranks(
+            means, np.zeros_like(ses), w_dir,
+            directions, bounds, None, rng_diag, missing_policy)
+        iqr_wt = np.nanpercentile(r_wt, 75.0, axis=1) - np.nanpercentile(r_wt, 25.0, axis=1)
 
-    w_loo = np.ones((n_cols, n_cols), dtype=float)
-    for j in range(n_cols):
-        w_loo[j, j] = 0.0
-    r_loo, _ = _simulate_ranks(
-        means, np.zeros_like(ses), w_loo,
-        directions, bounds, None, rng_diag, missing_policy)
-    iqr_loo = np.nanpercentile(r_loo, 75.0, axis=1) - np.nanpercentile(r_loo, 25.0, axis=1)
+        w_loo = np.ones((n_cols, n_cols), dtype=float)
+        for j in range(n_cols):
+            w_loo[j, j] = 0.0
+        r_loo, _ = _simulate_ranks(
+            means, np.zeros_like(ses), w_loo,
+            directions, bounds, None, rng_diag, missing_policy)
+        iqr_loo = np.nanpercentile(r_loo, 75.0, axis=1) - np.nanpercentile(r_loo, 25.0, axis=1)
 
     out["iqr_ci_only"] = iqr_ci
     out["iqr_weight_only"] = iqr_wt

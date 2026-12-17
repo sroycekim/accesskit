@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+
 import numpy as np
 import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
@@ -42,7 +44,12 @@ def calibration_slope_intercept(y_true, y_prob: np.ndarray) -> dict[str, float]:
     if len(np.unique(y)) < 2:
         return {"intercept": float("nan"), "slope": float("nan")}
     logits = np.log(p / (1.0 - p)).reshape(-1, 1)
-    lr = LogisticRegression(C=1e6, max_iter=1000)
+    lr_kwargs: dict[str, object] = {"max_iter": 1000}
+    if "alpha" in inspect.signature(LogisticRegression).parameters:
+        lr_kwargs["alpha"] = 1e-6
+    else:
+        lr_kwargs["C"] = 1e6
+    lr = LogisticRegression(**lr_kwargs)
     lr.fit(logits, y)
     return {
         "intercept": float(lr.intercept_[0]),
