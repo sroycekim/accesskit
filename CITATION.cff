@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use accesskit in your work, please cite it as below."
 title: "accesskit-health: Open-source healthcare-access analytics toolkit"
-version: 0.5.2
-date-released: 2026-12-16
+version: 0.5.3
+date-released: 2026-12-17
 license: MIT
 authors:
   - family-names: Kim

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.3 — 2026-12-17
+- **Intuitive Selected-County Map Highlight Overlay (`app.js`, `report.js`)**:
+  - Added a crisp non-interactive 3-layer selected-county highlight overlay across
+    **Explorer**, **Spatial 2SFCA**, and **Allocation** maps — combining a bright
+    white county polygon boundary with translucent tint (preserving underlying burden
+    color), a centroid target halo ring, and an annotated `"County, ST"` pin label
+    while keeping all neighboring county boundaries sharp.
+- **Map Zoom & Pan Framing Preservation (`app.js`)**:
+  - Added `preserveCurrentGeoView()` + `uirevision` tracking so clicking or searching
+    another county within the same national or single-state scope preserves user
+    zoom/pan framing until **Reset View** is clicked.
+- **Print A4 Highlight Callouts (`report.js`)**:
+  - Updated `rethemeTrace()` so **Print A4** reports render crisp dark
+    selected-county borders and target callouts (`#0f172a` in Monochrome B&W,
+    `#b91c1c` in Editorial Color) on white paper.
+
 ## 0.5.2 — 2026-12-17
 - **Full Cross-Section State & County Synchronization (`app.js`)**:
   - Unified `#global-scope`, command-bar `#picker-state`, Explorer treemap state

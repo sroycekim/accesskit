@@ -288,7 +288,7 @@ def test_version_and_metadata_aligned():
 
     py_ver = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_text, re.M).group(1)
     cit_ver = re.search(r"^version:\s*(\S+)", citation_text, re.M).group(1)
-    assert accesskit_health.__version__ == py_ver == cit_ver == "0.5.2"
+    assert accesskit_health.__version__ == py_ver == cit_ver == "0.5.3"
     assert f"Version {py_ver}" in readme_text
     assert "accesskit[" not in readme_text
 

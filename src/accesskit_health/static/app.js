@@ -1,5 +1,5 @@
 // accesskit-health Standalone Frontend Controller
-import { initReportController } from "./report.js?v=0.5.2-hl2";
+import { initReportController } from "./report.js?v=0.5.3";
 
 const AURORA_SCALE = [
   [0.0, "#0b1e44"],

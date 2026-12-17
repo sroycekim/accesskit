@@ -11,10 +11,10 @@ Automatically fuses **five keyless U.S. federal datasets** — CDC PLACES 2025 (
 
 ---
 
-## Interactive Web Observatory Showcase (`v0.5.2`)
+## Interactive Web Observatory Showcase (`v0.5.3`)
 
 ### 1. National & Single-State Explorer (`Explorer`)
-Interactive U.S. and tight Mercator single-state choropleth maps (pan, scroll/button zoom, click-to-inspect), population-weighted state burden treemap or within-state score histogram, 360° percentile radar, CDC PLACES 95% CI error-bar comparisons, and a live `Strict v0.4` vs. `Legacy v0.3` deterministic audit.
+Interactive U.S. and tight Mercator single-state choropleth maps (pan, scroll/button zoom, click-to-inspect with crisp selected-county polygon highlight, target ring, label, and zoom-preserving county switching), population-weighted state burden treemap or within-state score histogram, 360° percentile radar, CDC PLACES 95% CI error-bar comparisons, and a live `Strict v0.4` vs. `Legacy v0.3` deterministic audit.
 
 ![accesskit-health Explorer Observatory](https://raw.githubusercontent.com/sroycekim/accesskit/main/assets/observatory_explorer.png)
 
@@ -149,7 +149,7 @@ print(result["metrics"])
 
 If you use `accesskit-health` in research or public-health operations, please cite [CITATION.cff](https://github.com/sroycekim/accesskit/blob/main/CITATION.cff):
 
-> Kim, D. H. (2026). *accesskit-health: Open-source healthcare-access analytics toolkit* (Version 0.5.2) [Software]. MIT License. ORCID: [0009-0009-2727-6545](https://orcid.org/0009-0009-2727-6545).
+> Kim, D. H. (2026). *accesskit-health: Open-source healthcare-access analytics toolkit* (Version 0.5.3) [Software]. MIT License. ORCID: [0009-0009-2727-6545](https://orcid.org/0009-0009-2727-6545).
 
 ## License
 
