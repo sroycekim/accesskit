@@ -1,5 +1,5 @@
 // accesskit-health Standalone Frontend Controller
-import { initReportController } from "./report.js?v=0.5.1";
+import { initReportController } from "./report.js?v=0.5.2";
 
 const AURORA_SCALE = [
   [0.0, "#0b1e44"],
@@ -125,7 +125,7 @@ function baseLayout(opts = {}) {
 const PLOT_CFG = { responsive: true, displayModeBar: false };
 const MAP_PLOT_CFG = { responsive: true, displayModeBar: false, scrollZoom: true };
 
-function computeGeoBounds(geojson, locations) {
+function computeGeoBounds(geojson, locations, extraPadDeg = 0) {
   if (!geojson?.features?.length || !locations?.length) return null;
   const fipsSet = new Set(locations.map((f) => String(f).padStart(5, "0")));
   let minLo = Infinity, maxLo = -Infinity, minLa = Infinity, maxLa = -Infinity;
@@ -149,8 +149,8 @@ function computeGeoBounds(geojson, locations) {
     if (fipsSet.has(id)) walk(feat.geometry?.coordinates);
   }
   if (!Number.isFinite(minLo) || !Number.isFinite(minLa)) return null;
-  const padLo = Math.max(0.25, (maxLo - minLo) * 0.12);
-  const padLa = Math.max(0.20, (maxLa - minLa) * 0.12);
+  const padLo = Math.max(0.25, (maxLo - minLo) * 0.12) + extraPadDeg;
+  const padLa = Math.max(0.20, (maxLa - minLa) * 0.12) + extraPadDeg;
   return { lonRange: [minLo - padLo, maxLo + padLo], latRange: [minLa - padLa, maxLa + padLa] };
 }
 
@@ -518,7 +518,45 @@ async function commitSearchSelection(fips) {
   if (!meta) return;
   const inp = $("county-search");
   if (inp) inp.value = `${meta.county}, ${meta.state}`;
-  await selectCountyGlobal(meta.fips);
+  await selectCountyGlobal(meta.fips, { fromSearch: true });
+}
+
+async function applyStateScope(newScope, preferredFips = "") {
+  const scope = (newScope || "ALL").toUpperCase();
+  state.scope = scope;
+  state.pickerState = scope;
+  if ($("global-scope")) $("global-scope").value = scope;
+  if ($("picker-state")) $("picker-state").value = scope;
+  if ($("county-search")) $("county-search").value = "";
+
+  populateCountySelect(scope);
+
+  let nextFips = "";
+  const prefMeta = preferredFips ? state.countyByFips.get(String(preferredFips).padStart(5, "0")) : null;
+  const curMeta = state.selectedFips ? state.countyByFips.get(state.selectedFips) : null;
+  if (prefMeta && (scope === "ALL" || prefMeta.state === scope)) {
+    nextFips = prefMeta.fips;
+  } else if (curMeta && (scope === "ALL" || curMeta.state === scope)) {
+    nextFips = curMeta.fips;
+  } else {
+    const first = scope === "ALL" ? state.allCounties[0] : state.allCounties.find((c) => c.state === scope);
+    nextFips = first?.fips || "";
+  }
+  if (nextFips) {
+    state.selectedFips = nextFips;
+    if ($("county-select")) $("county-select").value = nextFips;
+  }
+
+  const borderSt = scope !== "ALL" ? scope : state.countyByFips.get(state.selectedFips)?.state || state.desiredBorderState;
+  if (borderSt) {
+    state.desiredBorderState = borderSt;
+    const spEl = $("sp-state");
+    if (spEl && [...spEl.options].some((o) => o.value === borderSt)) spEl.value = borderSt;
+  }
+
+  updateFocusBar();
+  state.loadedTabs.clear();
+  await switchTab(state.tab);
 }
 
 async function selectCountyGlobal(fips, opts = {}) {
@@ -527,10 +565,19 @@ async function selectCountyGlobal(fips, opts = {}) {
   const meta = state.countyByFips.get(norm) || state.countyByFips.get(fips);
   if (!meta) return;
 
+  if (!opts.fromSearch && $("county-search")) {
+    $("county-search").value = "";
+  }
+
+  if (state.scope !== "ALL" && meta.state !== state.scope) {
+    await applyStateScope(meta.state, meta.fips);
+    return;
+  }
+
   state.selectedFips = meta.fips;
-  state.pickerState = meta.state;
-  if ($("picker-state")) $("picker-state").value = meta.state;
-  populateCountySelect(meta.state);
+  state.pickerState = state.scope;
+  if ($("picker-state")) $("picker-state").value = state.scope;
+  populateCountySelect(state.scope);
   if ($("county-select")) $("county-select").value = meta.fips;
   updateFocusBar();
 
@@ -542,14 +589,6 @@ async function selectCountyGlobal(fips, opts = {}) {
     spEl.value = meta.state;
   } else if (state.spatialData?.kpis?.border_state !== meta.state) {
     borderChanged = true;
-  }
-
-  if (!opts.skipScopeAutoSwitch && state.scope !== "ALL" && state.scope !== meta.state) {
-    state.scope = meta.state;
-    if ($("global-scope")) $("global-scope").value = meta.state;
-    state.loadedTabs.clear();
-    await switchTab(state.tab);
-    return;
   }
 
   highlightSelectedRows();
@@ -713,7 +752,12 @@ async function renderExplorerRight() {
       },
     };
     await Plotly.react("chart-exp-treemap", [trace], baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 } }), PLOT_CFG);
-    wirePlotClick("chart-exp-treemap", (pt) => state.allCounties.find((c) => c.state === pt?.label)?.fips);
+    const tmEl = $("chart-exp-treemap");
+    tmEl?.removeAllListeners?.("plotly_click");
+    tmEl?.on("plotly_click", (ev) => {
+      const st = ev?.points?.[0]?.label;
+      if (st) applyStateScope(st);
+    });
     return;
   }
 
@@ -1097,11 +1141,36 @@ async function renderSpatialMap(forceReset = false) {
   const data = state.spatialData;
   if (!data) return;
   const geo = await ensureGeojson();
-  const plotFn = forceReset ? Plotly.newPlot : Plotly.react;
+  const focusStateFips =
+    state.scope !== "ALL"
+      ? state.allCounties.filter((c) => c.state === state.scope).map((c) => c.fips)
+      : [];
+  const bounds = focusStateFips.length ? computeGeoBounds(geo, focusStateFips, 1.2) : null;
+  const scopeChanged = state.lastSpMapScope !== state.scope;
+  state.lastSpMapScope = state.scope;
+  const plotFn = forceReset || scopeChanged ? Plotly.newPlot : Plotly.react;
   await plotFn(
     "chart-sp-map",
     [{ type: "choropleth", geojson: geo, locations: data.map.county_fips, z: data.map.spatial_access_pcp_per_10k, text: data.map.county.map((c, i) => `${c}, ${data.map.state[i]}`), colorscale: AURORA_SCALE.slice().reverse(), marker: { line: { color: "rgba(15,23,42,0.7)", width: 0.25 } }, colorbar: { title: { text: "PCP/10k" }, thickness: 12 } }],
-    baseLayout({ margin: { l: 8, r: 8, t: 8, b: 8 }, extra: { dragmode: "pan", geo: { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" } } }),
+    baseLayout({
+      margin: { l: 8, r: 8, t: 8, b: 8 },
+      extra: {
+        dragmode: "pan",
+        geo: bounds
+          ? {
+              scope: "north america",
+              projection: { type: "mercator" },
+              lonaxis: { range: bounds.lonRange },
+              lataxis: { range: bounds.latRange },
+              showland: true,
+              landcolor: "#0b1326",
+              showsubunits: true,
+              subunitcolor: "rgba(148,163,184,0.24)",
+              bgcolor: "rgba(0,0,0,0)",
+            }
+          : { scope: "usa", bgcolor: "rgba(0,0,0,0)", landcolor: "#0b1326", lakecolor: "#03050a", subunitcolor: "rgba(148,163,184,0.28)" },
+      },
+    }),
     MAP_PLOT_CFG
   );
   wirePlotClick("chart-sp-map", (pt) => pt?.location);
@@ -1209,6 +1278,7 @@ async function loadAllocation() {
   const data = await fetchJson(url);
   state.allocData = data;
   $("al-budget").max = data.max_budget;
+  $("val-al-budget").textContent = $("al-budget").value;
 
   renderTable(
     "al-methods-table",
@@ -1349,21 +1419,7 @@ function wireEvents() {
   $("btn-open-glossary").addEventListener("click", () => switchTab("methods"));
 
   $("global-scope").addEventListener("change", () => {
-    state.scope = $("global-scope").value;
-    state.pickerState = state.scope;
-    if ($("picker-state")) $("picker-state").value = state.pickerState;
-    populateCountySelect(state.pickerState);
-    if (state.scope !== "ALL") {
-      const firstInState = state.allCounties.find((c) => c.state === state.scope);
-      if (firstInState && state.countyByFips.get(state.selectedFips)?.state !== state.scope) {
-        state.selectedFips = firstInState.fips;
-        state.desiredBorderState = firstInState.state;
-        if ($("county-select")) $("county-select").value = firstInState.fips;
-      }
-    }
-    updateFocusBar();
-    state.loadedTabs.clear();
-    switchTab(state.tab);
+    applyStateScope($("global-scope").value);
   });
 
   document.querySelectorAll(".global-controls .seg-btn").forEach((btn) =>
@@ -1400,13 +1456,7 @@ function wireEvents() {
   $("btn-zout-al-map").addEventListener("click", () => zoomGeoMap("chart-al-map", 1 / 1.45));
 
   $("picker-state").addEventListener("change", () => {
-    const st = $("picker-state").value;
-    state.pickerState = st;
-    populateCountySelect(st);
-    const firstFips = $("county-select").value;
-    if (firstFips && state.countyByFips.get(state.selectedFips)?.state !== st) {
-      selectCountyGlobal(firstFips);
-    }
+    applyStateScope($("picker-state").value);
   });
 
   $("county-select").addEventListener("change", () => {
@@ -1463,11 +1513,7 @@ function wireEvents() {
   $("btn-focus-scope-state").addEventListener("click", () => {
     const meta = state.countyByFips.get(state.selectedFips);
     if (!meta) return;
-    state.scope = state.scope === meta.state ? "ALL" : meta.state;
-    $("global-scope").value = state.scope;
-    updateFocusBar();
-    state.loadedTabs.clear();
-    switchTab(state.tab);
+    applyStateScope(state.scope === meta.state ? "ALL" : meta.state, meta.fips);
   });
 
   $("btn-focus-explorer").addEventListener("click", async () => {
@@ -1525,9 +1571,26 @@ function wireEvents() {
   ["unc-nsim", "unc-corr", "unc-weight"].forEach((id) => $(id).addEventListener("change", loadUncertainty));
   ["sp-catch", "sp-decay", "sp-sigma", "sp-state"].forEach((id) =>
     $(id).addEventListener("input", () => {
-      if (id === "sp-state") state.desiredBorderState = $("sp-state").value;
       $("val-sp-catch").textContent = `${$("sp-catch").value} km`;
       $("val-sp-sigma").textContent = `${$("sp-sigma").value} km`;
+      if (id === "sp-state") {
+        const st = $("sp-state").value;
+        state.desiredBorderState = st;
+        if (state.scope !== "ALL" && state.scope !== st) {
+          applyStateScope(st);
+          return;
+        }
+        const curMeta = state.countyByFips.get(state.selectedFips);
+        if (!curMeta || curMeta.state !== st) {
+          const topSt = state.allCounties.find((c) => c.state === st);
+          if (topSt) {
+            state.selectedFips = topSt.fips;
+            if ($("county-select") && state.scope === "ALL") $("county-select").value = topSt.fips;
+            updateFocusBar();
+            state.loadedTabs.delete("forecast");
+          }
+        }
+      }
       loadSpatial();
     })
   );

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.2 — 2026-12-17
+- **Full Cross-Section State & County Synchronization (`app.js`)**:
+  - Unified `#global-scope`, command-bar `#picker-state`, Explorer treemap state
+    clicks, Focus Bar `Filter Scope`, and Spatial 2SFCA `#sp-state` through one
+    canonical `applyStateScope()` pipeline so switching a State anywhere immediately
+    switches Explorer maps, histograms, Uncertainty, Spatial 2SFCA cross-border
+    maps, Forecast, and Allocation to that state.
+  - Added 1.2° cross-border Mercator framing on Spatial 2SFCA state views and
+    automatic budget slider clamping on single-state Allocation views.
+
 ## 0.5.1 — 2026-12-17
 - **Interactive Map Zoom/Pan Restored (`index.html`, `app.js`)**:
   Re-enabled drag-panning (`dragmode: "pan"`), scroll-wheel zoom (`scrollZoom: true`),

@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=0.5.1" />
+  <link rel="stylesheet" href="/static/styles.css?v=0.5.2" />
   <script src="/api/plotly.js"></script>
 </head>
 <body>
@@ -20,7 +20,7 @@
         <div>
           <div class="brand-row">
             <span class="brand-name">accesskit-health</span>
-            <span class="version-pill" id="version-badge">v0.5.1</span>
+            <span class="version-pill" id="version-badge">v0.5.2</span>
           </div>
           <div class="brand-tagline">Open-Source U.S. Healthcare Access, Forecasting &amp; Equity Observatory</div>
         </div>
@@ -547,7 +547,7 @@
               data-tip-title="Stylized Budget (B)"
               data-tip="Total stylized outreach resource budget units available to allocate across counties.">
               <span>Budget <strong id="val-al-budget">60</strong></span>
-              <input type="range" id="al-budget" min="10" max="200" step="5" value="60" />
+              <input type="range" id="al-budget" min="5" max="200" step="1" value="60" />
             </label>
             <label class="ctrl-chip"
               data-tip-title="County Cost Model"
@@ -867,6 +867,6 @@
     <div id="ak-tooltip-body" class="ak-tooltip-body"></div>
   </div>
 
-  <script type="module" src="/static/app.js?v=0.5.1"></script>
+  <script type="module" src="/static/app.js?v=0.5.2"></script>
 </body>
 </html>

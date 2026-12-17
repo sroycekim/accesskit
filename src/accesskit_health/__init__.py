@@ -29,7 +29,7 @@ from .validation import (benjamini_hochberg, cross_validate_eb_composite,
                          evaluate_external_capture, leave_one_state_out_splits,
                          spatial_block_cv_splits, subgroup_capture_equity)
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 
 __all__ = [
     "CommunityConfig", "allocate_resources", "backtest_trajectories",

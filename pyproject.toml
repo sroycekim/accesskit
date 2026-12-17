@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "accesskit-health"
-version = "0.5.1"
+version = "0.5.2"
 description = "Open-source healthcare-access analytics: provider ratios, travel burden, shortage scoring, care gaps, calibrated risk models, fairness evaluation."
 readme = "README.md"
 license = "MIT"
